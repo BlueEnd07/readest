@@ -113,4 +113,8 @@ jobs:
               --title "Read Together (latest build)" \
               --notes "Latest Android build of the Read Together fork. Install the arm64 APK below."
           fi
+          # Keep only the newest build on the release.
+          for old in $(gh release view "$tag" --json assets -q '.assets[].name' | grep '\.apk$' || true); do
+            gh release delete-asset "$tag" "$old" --yes
+          done
           gh release upload "$tag" "$APK_PATH" --clobber
