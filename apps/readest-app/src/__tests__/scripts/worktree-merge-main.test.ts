@@ -36,7 +36,11 @@ const divergedRepo = (prLine: string, mainLine: string) => {
   dirs.push(cwd);
   git(cwd, 'init -q -b main');
   // Every command below must act on this repository and nothing else.
-  expect(git(cwd, 'rev-parse --absolute-git-dir')).toBe(path.join(fs.realpathSync(cwd), '.git'));
+  // Normalized on both sides: on Windows git prints forward slashes and the
+  // temp dir may be an 8.3 short path that only the native realpath expands.
+  expect(path.normalize(git(cwd, 'rev-parse --absolute-git-dir'))).toBe(
+    path.join(fs.realpathSync.native(cwd), '.git'),
+  );
   git(cwd, 'config user.email test@example.com');
   git(cwd, 'config user.name Test');
   git(cwd, 'config commit.gpgsign false');
