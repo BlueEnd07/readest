@@ -93,4 +93,17 @@ describe('BufferedTTSClient over custom TTS services', () => {
     expect(await client.init()).toBe(false);
     expect((await client.getVoices('en'))[0]!.disabled).toBe(true);
   });
+
+  // The device-voice fallback and auto-generated narration key off this:
+  // the user's own service is read from downloads, not synthesized live.
+  it('says its audio is downloaded ahead, through the cache too', () => {
+    const provider = new OpenAICompatibleSpeechProvider(
+      () => [service('a')],
+      async () => true,
+    );
+    const store = { get: async () => null, put: async () => {} };
+    expect(new BufferedTTSClient(provider).getCapabilities().downloadsAhead).toBe(true);
+    const cached = new BufferedTTSClient(new CachingProvider(provider, store));
+    expect(cached.getCapabilities().downloadsAhead).toBe(true);
+  });
 });

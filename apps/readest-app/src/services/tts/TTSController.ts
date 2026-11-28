@@ -201,6 +201,16 @@ export class TTSController extends EventTarget {
   // one instead of reading on. Like A-B repeat it steps by sentence mark, so a
   // paired audiobook (whose marks are chapters) ignores both.
   pauseAfterSentence: boolean = false;
+  // Device-voice fallback: a voice whose audio is downloaded ahead
+  // (TTSCapabilities.downloadsAhead) reads only the sections downloaded for
+  // it; any other section, and one where its service failed, is read by a
+  // device voice (#syncDeviceFallback).
+  deviceFallback: boolean = false;
+  // The voice picked, while a device voice reads in its place.
+  #fallbackFor: TTSClient | null = null;
+  // The section the fallback was last decided for, and whether a device voice
+  // reads it.
+  #fallbackSection: { index: number; device: boolean } | null = null;
   #loopA: TTSLoopPoint | null = null;
   #loopB: TTSLoopPoint | null = null;
   // The A-B span as narration clips, for the section it was resolved in.
@@ -650,6 +660,22 @@ export class TTSController extends EventTarget {
         this.ttsClient = this.ttsMediaOverlayClient;
       }
     }
+  }
+
+  // For a controller that only downloads (auto-generated narration, while the
+  // book is open without Read Aloud): starts the engine the language is read
+  // with when that engine's audio is downloaded ahead, and nothing else.
+  // Whether it is.
+  async initDownloads(lang: string): Promise<boolean> {
+    const client = this.ttsCustomClient;
+    if (this.narrationAvailable && this.useNarration) return false;
+    if (TTSUtils.getPreferredClient(lang) !== client.name) return false;
+    if (!(await withinEngineTimeout(client.init(), false))) return false;
+    this.ttsCustomVoices = await client.getAllVoices();
+    this.#availableClients = [client];
+    this.ttsClient = client;
+    await this.setLang(lang);
+    return this.downloadsAhead();
   }
 
   get narrationAvailable(): boolean {
@@ -1144,13 +1170,55 @@ export class TTSController extends EventTarget {
   // Downloads synthesize with the engine the reader listens with: Readest
   // Voice or a custom service when one is active, Edge otherwise.
   #downloadClient(): BufferedTTSClient {
-    if (this.ttsClient === this.ttsReadestClient) return this.ttsReadestClient;
-    if (this.ttsClient === this.ttsCustomClient) return this.ttsCustomClient;
+    const selected = this.#fallbackFor ?? this.ttsClient;
+    if (selected === this.ttsReadestClient) return this.ttsReadestClient;
+    if (selected === this.ttsCustomClient) return this.ttsCustomClient;
     return this.ttsEdgeClient;
   }
 
   canDownload(): boolean {
     return this.#downloadClient().canDownload();
+  }
+
+  // Whether downloads are for a voice meant to be downloaded ahead.
+  downloadsAhead(): boolean {
+    return this.#downloadClient().getCapabilities().downloadsAhead === true;
+  }
+
+  // The engine a device voice reads with: the system voice on a phone, else
+  // the first other engine that started (Edge, then the system or Web Speech
+  // voice).
+  #deviceClient(): TTSClient | undefined {
+    const native = this.ttsNativeClient;
+    const order =
+      this.appService?.isAndroidApp || this.appService?.isIOSApp
+        ? [native, this.ttsEdgeClient, this.ttsWebClient]
+        : [this.ttsEdgeClient, native, this.ttsWebClient];
+    return order.find((client): client is TTSClient =>
+      this.#availableClients.includes(client as TTSClient),
+    );
+  }
+
+  // Before each utterance: the picked voice reads a section only when it is
+  // downloaded for it (packed), decided once per section. Downloads keep
+  // using the picked voice (#downloadClient), whoever reads.
+  async #syncDeviceFallback(): Promise<void> {
+    const selected = this.#fallbackFor ?? this.ttsClient;
+    let reader = selected;
+    if (this.deviceFallback && selected.getCapabilities().downloadsAhead) {
+      const index = this.#ttsSectionIndex;
+      if (this.#fallbackSection?.index !== index) {
+        const statuses = await this.getSectionCacheStatuses();
+        this.#fallbackSection = { index, device: !statuses.get(index)?.packed };
+      }
+      if (this.#fallbackSection.device) reader = this.#deviceClient() ?? selected;
+    }
+    if (reader === this.ttsClient) return;
+    await this.ttsClient.stop();
+    this.ttsClient = reader;
+    this.#fallbackFor = reader === selected ? null : selected;
+    await reader.setRate(this.ttsRate);
+    this.#syncAudioKeepAlive();
   }
 
   getTTSDownloader(): TTSDownloader | null {
@@ -1794,7 +1862,10 @@ export class TTSController extends EventTarget {
     // that is the next chunk, long before the chapter ends.
     const budgetLeft = () =>
       rawSsmls.length < maxCount && (!byDuration || seconds < PRELOAD_AHEAD_SEC);
-    if ((byDuration || capabilities.preloadsAudio) && sectionEnded && budgetLeft()) {
+    // Not for a voice read from downloads with the device-voice fallback on:
+    // what follows may not be downloaded, and a device voice would read it.
+    const readsAhead = !(this.deviceFallback && capabilities.downloadsAhead);
+    if ((byDuration || capabilities.preloadsAudio) && sectionEnded && budgetLeft() && readsAhead) {
       if (!this.#nextOpening || this.#nextOpening.after !== this.#ttsDoc) {
         const chunkAnchor = this.#adjacentChunkAnchor(1);
         this.#nextOpening = {
@@ -1964,6 +2035,10 @@ export class TTSController extends EventTarget {
           this.#nossmlCnt = 0;
         }
 
+        if (!oneTime) {
+          await this.#syncDeviceFallback();
+          if (signal.aborted) return;
+        }
         const { plainText, marks } = parseSSMLMarks(ssml);
         // A step mode speaks one sentence per utterance, so the engine stops
         // exactly where the sentence does.
@@ -2081,6 +2156,18 @@ export class TTSController extends EventTarget {
           // Stop cleanly rather than skip to the end of the book or leave the
           // controls wedged in 'playing'.
           resolve();
+          if (
+            this.deviceFallback &&
+            this.ttsClient.getCapabilities().downloadsAhead &&
+            this.#fallbackSection?.index === this.#ttsSectionIndex &&
+            this.#deviceClient()
+          ) {
+            // The service failed: a device voice reads the rest of the
+            // section, from the sentence that failed.
+            this.#fallbackSection.device = true;
+            await this.#handleNavigationWithSSML(this.#getTts()?.resume(), true);
+            return;
+          }
           this.#terminate('error');
           await this.stop();
         }
@@ -2301,6 +2388,8 @@ export class TTSController extends EventTarget {
 
   async start() {
     this.#syncSilentAudio();
+    // A chapter may have finished downloading while reading was paused.
+    this.#fallbackSection = null;
     await this.initViewTTS();
     // Always resume from the current list position instead of calling tts.start().
     // tts.start() resets the TTS list to position 0 (section beginning), which is
@@ -2526,6 +2615,8 @@ export class TTSController extends EventTarget {
   async setVoice(voiceId: string, lang: string) {
     this.state = 'setvoice-paused';
     this.#withdrawPreloads();
+    this.#fallbackFor = null;
+    this.#fallbackSection = null;
 
     // Switching into or out of narration changes the mark source, not just the
     // engine: the current section's TTS instance has to be rebuilt.
@@ -2597,8 +2688,9 @@ export class TTSController extends EventTarget {
     this.#sectionTimeline?.setVoice(this.ttsClient.getVoiceId());
   }
 
+  // The voice picked, also while a device voice reads in its place.
   getVoiceId() {
-    return this.ttsClient.getVoiceId();
+    return (this.#fallbackFor ?? this.ttsClient).getVoiceId();
   }
 
   getSpeakingLang() {

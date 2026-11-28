@@ -4,7 +4,7 @@ import { BookMetadata } from '@/libs/document';
 import { TTSHighlightOptions } from '@/services/tts/types';
 import { TTSHighlightGranularity } from '@/services/tts/types';
 import { TTSMediaMetadataMode } from '@/services/tts/types';
-import { TTSPlayerStyle } from '@/services/tts/types';
+import { TTSAutoGenerate, TTSPlayerStyle } from '@/services/tts/types';
 import type { AnnotationLinkType } from '@/utils/deeplink';
 import { AnnotationToolType } from './annotator';
 
@@ -478,6 +478,11 @@ export interface TTSConfig {
   ttsSkipInlineAnnotations: boolean;
   // Sentence-by-sentence Read Aloud: pause after every sentence (#5233).
   ttsPauseAfterSentence: boolean;
+  // Custom voices (TTSCapabilities.downloadsAhead): chapters queued for
+  // download when the book opens, and the device voice reading the sections
+  // whose narration is not downloaded.
+  ttsAutoGenerate: TTSAutoGenerate;
+  ttsDeviceFallback: boolean;
 }
 
 export interface TranslatorConfig {

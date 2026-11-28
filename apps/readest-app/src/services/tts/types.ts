@@ -7,6 +7,8 @@ export type TTSMediaMetadataMode = 'sentence' | 'paragraph' | 'chapter';
 // Mini player card style: 'full' is the pre-#5162 (0.11.18) card with book
 // cover, book title, chapter + timestamps; 'minimal' is the chrome-free card.
 export type TTSPlayerStyle = 'full' | 'minimal';
+// Which chapters of a book read with a custom voice download when it opens.
+export type TTSAutoGenerate = 'off' | 'first' | 'all';
 
 export type TTSHighlightOptions = {
   style: 'highlight' | 'underline' | 'strikethrough' | 'squiggly' | 'outline';

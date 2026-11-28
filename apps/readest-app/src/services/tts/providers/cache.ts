@@ -136,6 +136,10 @@ export class CachingProvider implements SpeechProvider {
     return this.#inner.sameLanguageVoicesOnly;
   }
 
+  get downloadsAhead(): boolean | undefined {
+    return this.#inner.downloadsAhead;
+  }
+
   init(): Promise<boolean> {
     // Opening the per-book database takes about a second on device: overlap it
     // with engine init instead of the first sentence's lookup.

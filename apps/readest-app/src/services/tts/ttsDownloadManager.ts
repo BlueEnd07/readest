@@ -62,8 +62,32 @@ export class TTSDownloadManager {
     void this.processQueue();
   }
 
-  detachController(bookHash: string): void {
+  // With `getController`, only that binding: the book may have been bound to
+  // another controller since.
+  detachController(bookHash: string, getController?: () => TTSController | null): void {
+    if (getController && this.#controllers.get(bookHash) !== getController) return;
     this.#controllers.delete(bookHash);
+  }
+
+  // Stop downloading through `controller` before it shuts down: it is
+  // unbound, its running download goes back to the queue for the book's next
+  // controller, and this resolves once that run has unwound.
+  async releaseController(bookHash: string, controller: TTSController): Promise<void> {
+    if (this.#controllers.get(bookHash)?.() === controller) this.#controllers.delete(bookHash);
+    const store = useTTSDownloadStore.getState();
+    const attempts = [...(this.#unsettledDownloads.get(bookHash) ?? [])].filter(
+      (active) => active.controller === controller,
+    );
+    for (const active of attempts) {
+      active.abortController.abort();
+      if (this.#activeDownloads.get(active.id) === active) {
+        this.#activeDownloads.delete(active.id);
+        store.requeue(active.id);
+      }
+      void this.#cancelActive(active);
+    }
+    this.persist();
+    await Promise.all(attempts.map((active) => active.settled));
   }
 
   queueChapter(bookHash: string, chapter: DownloadChapter, priority: number = 10): void {

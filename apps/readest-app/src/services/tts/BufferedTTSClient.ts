@@ -932,6 +932,7 @@ export class BufferedTTSClient implements TTSClient {
       scheduledGaps: !(this.#player instanceof NativeAudioPlayer),
       windowedPrefetch: !!this.provider.prefetch,
       preloadsAudio: true,
+      ...(this.provider.downloadsAhead && { downloadsAhead: true }),
     };
   }
 

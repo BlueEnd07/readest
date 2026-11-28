@@ -279,14 +279,61 @@ describe('TTSPanel inline reading annotations', () => {
   });
 });
 
+describe('TTSPanel custom voice narration', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.uiLocale = 'en-US';
+  });
+
+  afterEach(cleanup);
+
+  it('auto-generates the first chapter by default; the choice persists as a view setting', async () => {
+    render(<TTSPanel bookKey='book-1' onRegisterReset={vi.fn()} />);
+    const select = screen.getByLabelText('Auto-Generate Narration') as HTMLSelectElement;
+    expect(select.value).toBe('first');
+    expect([...select.options].map((o) => [o.value, o.text])).toEqual([
+      ['off', 'Off'],
+      ['first', 'First Chapter'],
+      ['all', 'Whole Book'],
+    ]);
+    fireEvent.change(select, { target: { value: 'all' } });
+    await waitFor(() =>
+      expect(saveViewSettings).toHaveBeenCalledWith(
+        {},
+        'book-1',
+        'ttsAutoGenerate',
+        'all',
+        false,
+        false,
+      ),
+    );
+  });
+
+  it('reads with the device voice where narration is not downloaded, by default', async () => {
+    render(<TTSPanel bookKey='book-1' onRegisterReset={vi.fn()} />);
+    const row = screen.getByText('Use Device Voice').closest('label')!;
+    const toggle = row.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(saveViewSettings).toHaveBeenCalledWith(
+        {},
+        'book-1',
+        'ttsDeviceFallback',
+        false,
+        false,
+        false,
+      ),
+    );
+  });
+});
+
 const encode = (part: object) => Buffer.from(JSON.stringify(part)).toString('base64url');
 const sessionToken = (claims: object) => `${encode({ alg: 'none' })}.${encode(claims)}.sig`;
 
 const getCustomServicesRow = () =>
   screen.getByText('Custom TTS Services').closest('button') as HTMLButtonElement;
 
-// Custom TTS services are premium: free and signed-out readers see the row
-// with a Premium badge that routes to the upgrade page or sign-in.
 describe('TTSPanel audio cache', () => {
   afterEach(cleanup);
 
@@ -297,7 +344,9 @@ describe('TTSPanel audio cache', () => {
   });
 });
 
-describe('TTSPanel custom TTS services premium gate', () => {
+// This fork: custom TTS services are free, so no reader sees a Premium badge
+// or is sent to sign in or the plans page.
+describe('TTSPanel custom TTS services', () => {
   beforeEach(() => {
     state.token = null;
     state.user = null;
@@ -306,24 +355,16 @@ describe('TTSPanel custom TTS services premium gate', () => {
 
   afterEach(cleanup);
 
-  it('sends a signed-out reader to sign in', () => {
+  it('opens the services page for a signed-out reader', () => {
     render(<TTSPanel bookKey='book-1' onRegisterReset={vi.fn()} />);
-    expect(getCustomServicesRow().textContent).toContain('Premium');
+    expect(getCustomServicesRow().textContent).not.toContain('Premium');
     fireEvent.click(getCustomServicesRow());
-    expect(state.push).toHaveBeenCalledWith(expect.stringMatching(/^\/auth\?redirect=/));
+    expect(state.push).not.toHaveBeenCalled();
+    expect(screen.getByText('Add TTS Service')).toBeTruthy();
   });
 
-  it('sends a free user to the plans page', () => {
+  it('opens the services page for a free user', () => {
     state.token = sessionToken({ plan: 'free' });
-    state.user = { id: 'u' };
-    render(<TTSPanel bookKey='book-1' onRegisterReset={vi.fn()} />);
-    fireEvent.click(getCustomServicesRow());
-    expect(state.push).toHaveBeenCalledWith(expect.stringMatching(/^\/user\?redirect=/));
-    expect(screen.queryByText('Add TTS Service')).toBeNull();
-  });
-
-  it('opens the services page for Full Customization', () => {
-    state.token = sessionToken({ plan: 'free', customization_purchased: true });
     state.user = { id: 'u' };
     render(<TTSPanel bookKey='book-1' onRegisterReset={vi.fn()} />);
     expect(getCustomServicesRow().textContent).not.toContain('Premium');

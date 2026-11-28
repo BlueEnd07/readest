@@ -223,6 +223,8 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
   readonly id = CUSTOM_TTS_PROVIDER_ID;
   readonly label = 'Custom TTS';
   readonly cacheable = true;
+  // A home server may synthesize slower than real time (this fork's use).
+  readonly downloadsAhead = true;
 
   // `getServices`: the enabled services, read on every call so edits apply
   // without restarting Read Aloud. `isAllowed`: the premium gate.

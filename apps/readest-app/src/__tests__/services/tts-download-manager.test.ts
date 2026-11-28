@@ -481,6 +481,57 @@ describe('TTSDownloadManager', () => {
     expect(cancelDownloadSections).toHaveBeenCalledWith([0]);
   });
 
+  // Auto-generated narration binds a downloader while the book is merely
+  // open; Read Aloud's session binds its own. Neither may unbind the other.
+  test('detaching another binding of the book leaves the current one', async () => {
+    const first = makeController();
+    const second = makeController();
+    const manager = new TTSDownloadManager();
+    const getFirst = () => first.controller;
+    manager.attachController('book', getFirst);
+    manager.attachController('book', () => second.controller);
+    manager.detachController('book', getFirst);
+    manager.queueChapter('book', chapter('a', 0, 1));
+    await vi.waitFor(() => expect(second.downloader.download).toHaveBeenCalledTimes(1));
+    expect(first.downloader.download).not.toHaveBeenCalled();
+  });
+
+  test('releasing a controller stops its run, keeps the row queued, and waits for it', async () => {
+    const old = makeController();
+    let releaseDownload: () => void = () => {};
+    const signals: AbortSignal[] = [];
+    old.downloader.download.mockImplementationOnce(
+      (_sections: number[], _onProgress: unknown, signal: AbortSignal) => {
+        signals.push(signal);
+        return new Promise((resolve) => {
+          releaseDownload = () => resolve({ completed: [], skipped: [], synthesized: 0 });
+        });
+      },
+    );
+    const manager = new TTSDownloadManager();
+    manager.attachController('book', () => old.controller);
+    manager.queueChapter('book', chapter('a', 0, 1));
+    await vi.waitFor(() => expect(old.downloader.download).toHaveBeenCalledTimes(1));
+
+    let released = false;
+    const release = manager.releaseController('book', old.controller).then(() => {
+      released = true;
+    });
+    expect(signals[0]!.aborted).toBe(true);
+    await Promise.resolve();
+    expect(released).toBe(false);
+    releaseDownload();
+    await release;
+    expect(old.cancelDownloadSections).toHaveBeenCalledWith([0]);
+    expect(useTTSDownloadStore.getState().itemForChapter('book', 'a')?.status).toBe('pending');
+
+    // The next session picks the row up.
+    const next = makeController();
+    manager.attachController('book', () => next.controller);
+    await vi.waitFor(() => expect(next.downloader.download).toHaveBeenCalledTimes(1));
+    expect(old.downloader.download).toHaveBeenCalledTimes(1);
+  });
+
   test('removeBook hydrates before deleting so a cold manager preserves other books', () => {
     const seeder = new TTSDownloadManager();
     seeder.queueChapter('book1', chapter('a', 0, 1));

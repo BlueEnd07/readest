@@ -667,6 +667,11 @@ describe('services/constants', () => {
       expect(DEFAULT_TTS_CONFIG.ttsSkipInlineAnnotations).toBe(false);
     });
 
+    it('auto-generates the first chapter and falls back to the device voice by default', () => {
+      expect(DEFAULT_TTS_CONFIG.ttsAutoGenerate).toBe('first');
+      expect(DEFAULT_TTS_CONFIG.ttsDeviceFallback).toBe(true);
+    });
+
     it('has ttsHighlightOptions with style and color', () => {
       expect(typeof DEFAULT_TTS_CONFIG.ttsHighlightOptions).toBe('object');
       expect(typeof DEFAULT_TTS_CONFIG.ttsHighlightOptions.style).toBe('string');

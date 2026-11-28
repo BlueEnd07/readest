@@ -15,6 +15,7 @@ import { useBookDataStore } from '@/store/bookDataStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { eventDispatcher } from '@/utils/event';
 import { releaseUnblockAudio, ttsMediaBridge, TTSMediaBridgeMeta } from './ttsMediaBridge';
+import { ttsDownloadManager } from './ttsDownloadManager';
 import type { PlaybackSource } from '@/services/playback/playbackSource';
 import type { TTSController } from './TTSController';
 
@@ -234,7 +235,11 @@ export class TTSSessionManager extends EventTarget {
     if (existing) return existing;
 
     let teardown: Promise<void>;
+    // A chapter downloading through it goes back to the queue, for the book's
+    // next downloader, rather than failing as its cache closes.
+    const tts = asTTSController(controller);
     teardown = Promise.resolve()
+      .then(() => tts && ttsDownloadManager.releaseController(bookHash, tts))
       .then(() => controller.shutdown())
       .catch((err) => console.warn('TTS shutdown failed:', err))
       .finally(() => {

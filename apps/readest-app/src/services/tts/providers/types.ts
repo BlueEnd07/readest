@@ -103,6 +103,9 @@ export interface SpeechProvider {
   // Whether synthesized audio may be persisted. Some services forbid
   // storing their output; CachingProvider bypasses the store when false.
   readonly cacheable?: boolean;
+  // Audio is meant to be downloaded ahead rather than synthesized while
+  // reading (TTSCapabilities.downloadsAhead).
+  readonly downloadsAhead?: boolean;
   // Settings outside the request that change the audio for the same voice
   // (a user-edited model or style prompt): part of the cache key, so editing
   // them never replays audio made under the old settings.

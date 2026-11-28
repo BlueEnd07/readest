@@ -106,3 +106,22 @@ export const chapterSections = (chapter: DownloadChapter): number[] =>
     { length: chapter.endSection - chapter.startSection },
     (_, i) => chapter.startSection + i,
   );
+
+// The first chapter with at least `minChars` of text, else the first chapter:
+// front matter (a cover, title, copyright or dedication page) has too little
+// text to be the book's first chapter. Sections are read only until a chapter
+// has enough.
+export const firstChapterWithText = async (
+  chapters: DownloadChapter[],
+  textLength: (section: number) => Promise<number>,
+  minChars: number,
+): Promise<DownloadChapter | undefined> => {
+  for (const chapter of chapters) {
+    let chars = 0;
+    for (let s = chapter.startSection; s < chapter.endSection && chars < minChars; s++) {
+      chars += await textLength(s);
+    }
+    if (chars >= minChars) return chapter;
+  }
+  return chapters[0];
+};

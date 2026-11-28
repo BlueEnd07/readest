@@ -15,6 +15,8 @@ import { getBookHashFromKey } from '@/services/tts/TTSSessionManager';
 
 export interface UseTTSDownloadsResult {
   supported: boolean;
+  // The session's voice is downloaded ahead (a custom service): free here.
+  downloadsAhead?: boolean;
   chapters: DownloadChapter[];
   statuses: Map<number, SectionCacheStatus>;
   cacheBytes: number;
@@ -56,6 +58,7 @@ export const useTTSDownloads = (
 
   const controller = getController();
   const supported = !!controller?.canDownload();
+  const downloadsAhead = supported && !!controller?.downloadsAhead();
 
   const allItems = useTTSDownloadStore((state) => state.items);
   const items = useMemo(
@@ -68,7 +71,7 @@ export const useTTSDownloads = (
   useEffect(() => {
     if (!supported || !clientsReady) return;
     ttsDownloadManager.attachController(bookHash, getController);
-    return () => ttsDownloadManager.detachController(bookHash);
+    return () => ttsDownloadManager.detachController(bookHash, getController);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supported, clientsReady, bookHash]);
 
@@ -183,6 +186,7 @@ export const useTTSDownloads = (
 
   return {
     supported,
+    downloadsAhead,
     chapters,
     statuses,
     cacheBytes,

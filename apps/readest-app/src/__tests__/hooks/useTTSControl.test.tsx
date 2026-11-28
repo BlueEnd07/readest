@@ -271,6 +271,17 @@ vi.mock('@/services/tts/TTSSessionManager', () => ({
 const mockDownloadManager = vi.hoisted(() => ({ restartBook: vi.fn() }));
 vi.mock('@/services/tts/ttsDownloadManager', () => ({ ttsDownloadManager: mockDownloadManager }));
 
+const mockAutoGenerate = vi.hoisted(() => ({
+  stopAutoDownloads: vi.fn().mockResolvedValue(undefined),
+  useTTSAutoGenerate: vi.fn(),
+}));
+vi.mock('@/services/tts/autoGenerate', () => ({
+  stopAutoDownloads: mockAutoGenerate.stopAutoDownloads,
+}));
+vi.mock('@/app/reader/hooks/useTTSAutoGenerate', () => ({
+  useTTSAutoGenerate: mockAutoGenerate.useTTSAutoGenerate,
+}));
+
 vi.mock('@/utils/ssml', () => ({
   genSSMLRaw: vi.fn((s: string) => `<speak>${s}</speak>`),
   parseSSMLLang: vi.fn(() => 'en'),
@@ -436,6 +447,52 @@ describe('useTTSControl concurrent tts-speak events', () => {
       while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
       await Promise.all([p1, p2]);
     });
+  });
+});
+
+// A custom voice's chapters download while the book is merely open, through a
+// controller of their own; Read Aloud's session takes the book over.
+describe('useTTSControl and auto-generated narration', () => {
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('runs the auto-generate hook with the session preprocessing (same cache keys)', () => {
+    render(<Harness />);
+    expect(mockAutoGenerate.useTTSAutoGenerate).toHaveBeenCalledWith(
+      'book-1',
+      expect.any(Function),
+    );
+  });
+
+  it("releases the book's background downloader before its session opens the cache", async () => {
+    let finishStop: () => void = () => {};
+    mockAutoGenerate.stopAutoDownloads.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (finishStop = resolve)),
+    );
+    render(<Harness />);
+    let start: Promise<void> = Promise.resolve();
+    await act(async () => {
+      start = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+    });
+    expect(mockAutoGenerate.stopAutoDownloads).toHaveBeenCalledWith('book');
+    expect(ttsControllerInstances).toHaveLength(0);
+
+    await act(async () => {
+      finishStop();
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await start;
+    });
+    expect(ttsControllerInstances).toHaveLength(1);
+    // The device-voice fallback defaults on.
+    expect((ttsControllerInstances[0] as { deviceFallback?: boolean }).deviceFallback).toBe(true);
   });
 });
 

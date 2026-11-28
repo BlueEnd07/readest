@@ -40,6 +40,11 @@ export interface TTSCapabilities {
   // A preload synthesizes and keeps the audio, so preloading the next
   // chapter's opening pays off; engines that ignore preloads skip that work.
   preloadsAudio?: boolean;
+  // Synthesis is meant to run ahead of reading (Offline Audio), not live: the
+  // user's own server may be slower than real time. Auto-generated narration
+  // downloads for these voices, and the device-voice fallback reads sections
+  // without downloaded audio with another engine instead.
+  downloadsAhead?: boolean;
 }
 
 export interface TTSClient {

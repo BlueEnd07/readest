@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { describe, expect, test } from 'vitest';
 
-import { chapterDownloadStatus, deriveDownloadChapters } from '@/services/tts/downloadChapters';
+import {
+  chapterDownloadStatus,
+  deriveDownloadChapters,
+  firstChapterWithText,
+} from '@/services/tts/downloadChapters';
 import type { TOCItem } from '@/libs/document';
 
 const toc = (label: string, href: string, subitems?: TOCItem[]): TOCItem => ({
@@ -116,5 +120,49 @@ describe('chapterDownloadStatus', () => {
 
   test('none when no span section has any recorded audio', () => {
     expect(chapterDownloadStatus(chapter, new Map())).toBe('none');
+  });
+});
+
+// "First chapter" of auto-generated narration: front matter (cover, title,
+// copyright and dedication pages) has too little text to be it.
+describe('firstChapterWithText', () => {
+  const chapter = (key: string, startSection: number, endSection: number) => ({
+    key,
+    label: key,
+    depth: 0,
+    startSection,
+    endSection,
+  });
+  const chapters = [
+    chapter('cover', 0, 1),
+    chapter('copyright', 1, 2),
+    chapter('one', 2, 5),
+    chapter('two', 5, 6),
+  ];
+
+  test('skips leading chapters with less text than the minimum', async () => {
+    const chars = [0, 900, 400, 400, 400, 5000];
+    const picked = await firstChapterWithText(chapters, async (s) => chars[s]!, 1000);
+    expect(picked?.key).toBe('one');
+  });
+
+  test('stops reading sections once a chapter has enough text', async () => {
+    const read: number[] = [];
+    const picked = await firstChapterWithText(
+      chapters,
+      async (s) => {
+        read.push(s);
+        return s === 0 ? 0 : 2000;
+      },
+      1000,
+    );
+    expect(picked?.key).toBe('copyright');
+    expect(read).toEqual([0, 1]);
+  });
+
+  test('falls back to the first chapter when none has enough text', async () => {
+    const picked = await firstChapterWithText(chapters, async () => 10, 1000);
+    expect(picked?.key).toBe('cover');
+    expect(await firstChapterWithText([], async () => 0, 1000)).toBeUndefined();
   });
 });

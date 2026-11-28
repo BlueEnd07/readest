@@ -12,6 +12,7 @@ import { saveViewSettings } from '@/helpers/settings';
 import { getLocale } from '@/utils/misc';
 import { SettingsPanelPanelProp } from './SettingsDialog';
 import {
+  TTSAutoGenerate,
   TTSHighlightGranularity,
   TTSMediaMetadataMode,
   TTSPlayerStyle,
@@ -75,6 +76,12 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
   const [ttsSkipInlineAnnotations, setTtsSkipInlineAnnotations] = useState(
     viewSettings.ttsSkipInlineAnnotations ?? false,
   );
+  const [ttsAutoGenerate, setTtsAutoGenerate] = useState<TTSAutoGenerate>(
+    viewSettings.ttsAutoGenerate ?? 'first',
+  );
+  const [ttsDeviceFallback, setTtsDeviceFallback] = useState(
+    viewSettings.ttsDeviceFallback ?? true,
+  );
   const [ttsHighlightStyle, setTtsHighlightStyle] = useState(
     viewSettings.ttsHighlightOptions.style,
   );
@@ -102,6 +109,8 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
         React.SetStateAction<string>
       >,
       ttsSkipInlineAnnotations: setTtsSkipInlineAnnotations,
+      ttsAutoGenerate: setTtsAutoGenerate as React.Dispatch<React.SetStateAction<string>>,
+      ttsDeviceFallback: setTtsDeviceFallback,
     });
   };
 
@@ -148,6 +157,18 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ttsSkipInlineAnnotations]);
 
+  useEffect(() => {
+    if (ttsAutoGenerate === viewSettings.ttsAutoGenerate) return;
+    saveViewSettings(envConfig, bookKey, 'ttsAutoGenerate', ttsAutoGenerate, false, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ttsAutoGenerate]);
+
+  useEffect(() => {
+    if (ttsDeviceFallback === viewSettings.ttsDeviceFallback) return;
+    saveViewSettings(envConfig, bookKey, 'ttsDeviceFallback', ttsDeviceFallback, false, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ttsDeviceFallback]);
+
   // Every engine's voices, for the Voices page and to name the default here.
   useEffect(() => {
     let current = true;
@@ -176,8 +197,8 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voiceLibrary, voiceLang]);
 
-  // Custom TTS services are premium: everyone else is routed to the plans page
-  // (or sign-in) instead of the sub-page.
+  // Upstream routes readers without premium to the plans page (or sign-in);
+  // isCustomTTSAllowed always allows it in this fork.
   const handleOpenCustomServices = () => {
     if (hasPremium) setShowCustomServices(true);
     else if (user) navigateToProfile(router);
@@ -269,6 +290,32 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
           badge={hasPremium ? undefined : _('Premium')}
           onClick={handleOpenCustomServices}
           data-setting-id='settings.tts.customServices'
+        />
+      </BoxedList>
+
+      <BoxedList title={_('Custom Voice Narration')} data-setting-id='settings.tts.customNarration'>
+        <SettingsRow
+          label={_('Auto-Generate Narration')}
+          description={_('Download chapters when a book opens')}
+          data-setting-id='settings.tts.autoGenerate'
+        >
+          <SettingsSelect
+            value={ttsAutoGenerate}
+            onChange={(event) => setTtsAutoGenerate(event.target.value as TTSAutoGenerate)}
+            ariaLabel={_('Auto-Generate Narration')}
+            options={[
+              { value: 'off', label: _('Off') },
+              { value: 'first', label: _('First Chapter') },
+              { value: 'all', label: _('Whole Book') },
+            ]}
+          />
+        </SettingsRow>
+        <SettingsSwitchRow
+          label={_('Use Device Voice')}
+          description={_("When narration isn't downloaded")}
+          checked={ttsDeviceFallback}
+          onChange={() => setTtsDeviceFallback(!ttsDeviceFallback)}
+          data-setting-id='settings.tts.deviceFallback'
         />
       </BoxedList>
 

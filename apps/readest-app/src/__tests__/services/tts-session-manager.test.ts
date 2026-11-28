@@ -31,6 +31,10 @@ vi.mock('@/services/environment', () => ({
   default: { env: 'test' },
   getAPIBaseUrl: () => 'https://example.invalid',
 }));
+const releaseDownloads = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+vi.mock('@/services/tts/ttsDownloadManager', () => ({
+  ttsDownloadManager: { releaseController: releaseDownloads },
+}));
 vi.mock('@/utils/bridge', () => ({
   invokeUseBackgroundAudio: vi.fn().mockResolvedValue(undefined),
 }));
@@ -153,6 +157,19 @@ describe('TTSSessionManager', () => {
     controller.emitState('playing');
     await flush();
     expect(playbackStates).toHaveLength(0);
+  });
+
+  // A chapter downloading through the session goes back to the queue for the
+  // book's next downloader (auto-generated narration takes over while the
+  // book stays open), instead of failing as the controller's cache closes.
+  test("a stopped session's downloads are handed back before it shuts down", async () => {
+    claim();
+    releaseDownloads.mockImplementationOnce(async () => {
+      expect(controller.shutdown).not.toHaveBeenCalled();
+    });
+    await manager.stopActive('user');
+    expect(releaseDownloads).toHaveBeenCalledWith('hashA', controller);
+    expect(controller.shutdown).toHaveBeenCalled();
   });
 
   test('claim for a DIFFERENT hash stops the prior session first', async () => {

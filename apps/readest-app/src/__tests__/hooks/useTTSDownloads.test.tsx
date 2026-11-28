@@ -44,6 +44,7 @@ import { useTTSDownloads } from '@/app/reader/hooks/useTTSDownloads';
 const makeController = (getStatuses: () => Map<number, SectionCacheStatus>) =>
   ({
     canDownload: () => true,
+    downloadsAhead: () => false,
     view: {
       book: { sections: [{}] },
       resolveNavigation: () => null,
@@ -192,7 +193,19 @@ describe('useTTSDownloads', () => {
     expect(mocks.removeBook).toHaveBeenCalledWith('bookhash');
 
     unmount();
-    expect(mocks.detachController).toHaveBeenCalledWith('bookhash');
+    // Only its own binding: the book may be bound to another downloader.
+    expect(mocks.detachController).toHaveBeenCalledWith('bookhash', getController);
+  });
+
+  test("says whether the session's voice is downloaded ahead (a custom service)", () => {
+    const controller = makeController(() => new Map());
+    const { result, rerender } = renderHook(() =>
+      useTTSDownloads('bookhash', () => controller, false, true),
+    );
+    expect(result.current.downloadsAhead).toBe(false);
+    Object.assign(controller, { downloadsAhead: () => true });
+    rerender();
+    expect(result.current.downloadsAhead).toBe(true);
   });
 
   test('refreshes cache status when the final queue row is removed', async () => {

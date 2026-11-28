@@ -6,6 +6,7 @@ import {
   isAnkiAllowed,
   isCustomizationAllowed,
   isCustomTranslatorAllowed,
+  isCustomTTSAllowed,
   isSelfHosted,
 } from '@/utils/access';
 
@@ -108,6 +109,20 @@ describe('isCustomTranslatorAllowed', () => {
   it('allows a signed-out reader on a self-hosted deployment', () => {
     vi.stubEnv('NEXT_PUBLIC_SELF_HOSTED', 'true');
     expect(isCustomTranslatorAllowed(null)).toBe(true);
+  });
+});
+
+// This fork: the user's own speech service is free for everyone, signed in or
+// not. Custom translators stay premium.
+describe('isCustomTTSAllowed', () => {
+  it('allows a free user and a signed-out reader', () => {
+    expect(isCustomTTSAllowed(mockToken({ plan: 'free' }))).toBe(true);
+    expect(isCustomTTSAllowed(null)).toBe(true);
+    expect(isCustomTranslatorAllowed(null)).toBe(false);
+  });
+
+  it('still allows a subscriber', () => {
+    expect(isCustomTTSAllowed(mockToken({ plan: 'pro' }))).toBe(true);
   });
 });
 

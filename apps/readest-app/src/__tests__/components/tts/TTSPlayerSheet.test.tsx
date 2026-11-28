@@ -889,6 +889,18 @@ describe('TTSPlayerSheet', () => {
     expect(screen.queryByText('chapters-view')).toBeNull();
   });
 
+  // This fork: downloading a custom service's voice is free, signed in or not.
+  test('offline audio row: a custom voice opens the chapters view on any plan', () => {
+    mockAuth.user = null;
+    mockQuota.userProfilePlan = undefined;
+    const props = makeProps({ downloads: makeDownloads({ downloadsAhead: true }) });
+    render(<TTSPlayerSheet {...props} />);
+    expect(screen.queryByText('Premium')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Offline Audio'));
+    expect(screen.getByText('chapters-view')).toBeTruthy();
+    expect(routerPush).not.toHaveBeenCalled();
+  });
+
   // Books with recorded narration (EPUB 3 Media Overlays) surface the narrator
   // as a voice; there is nothing to pre-download while it is selected.
   const narrationGroups = [

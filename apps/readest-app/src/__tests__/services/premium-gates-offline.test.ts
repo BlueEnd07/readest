@@ -160,12 +160,18 @@ describe('premium gates of user-configured endpoints while the session cannot re
     expect(await lookupBank()).toEqual({ ok: false, reason: 'unsupported' });
     expect(mocks.lookupInContext).not.toHaveBeenCalled();
     expect(await canAskAIForHint()).toBe(false);
-    expect(await customTTSReady()).toBe(false);
   });
 
   it('keeps them closed once signed out', async () => {
     expect(await lookupBank()).toEqual({ ok: false, reason: 'unsupported' });
     expect(await canAskAIForHint()).toBe(false);
-    expect(await customTTSReady()).toBe(false);
+  });
+
+  // This fork: the user's own speech service is free, signed in or not.
+  it('opens Custom TTS for a free account and once signed out', async () => {
+    localStorage.setItem('token', storedToken('free'));
+    expect(await customTTSReady()).toBe(true);
+    localStorage.removeItem('token');
+    expect(await customTTSReady()).toBe(true);
   });
 });

@@ -34,6 +34,7 @@ import { pageBreakFraction } from '@/utils/ttsPageFollow';
 import { getTextSubRange, rangeTextExcludingInert } from '@/services/tts/wordHighlight';
 import { releaseUnblockAudio, ttsMediaBridge, unblockAudio } from '@/services/tts/ttsMediaBridge';
 import { ttsDownloadManager } from '@/services/tts/ttsDownloadManager';
+import { stopAutoDownloads } from '@/services/tts/autoGenerate';
 import {
   asTTSController,
   getBookHashFromKey,
@@ -41,6 +42,7 @@ import {
   TTS_STOP_AT_CHAPTER_END,
 } from '@/services/tts/TTSSessionManager';
 import { getAnnotationOverlayColor } from '../utils/annotatorUtil';
+import { useTTSAutoGenerate } from './useTTSAutoGenerate';
 
 interface UseTTSControlProps {
   bookKey: string;
@@ -878,6 +880,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     [bookKey, getMergedRules, getViewSettings, transformCtx],
   );
 
+  useTTSAutoGenerate(bookKey, preprocessSSMLForTTS);
+
   // Section change callback
   const handleSectionChange = useCallback(
     async (sectionIndex: number) => {
@@ -936,6 +940,11 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     if (!ttsController) return;
     ttsController.pauseAfterSentence = viewSettings?.ttsPauseAfterSentence ?? false;
   }, [ttsController, viewSettings?.ttsPauseAfterSentence]);
+
+  useEffect(() => {
+    if (!ttsController) return;
+    ttsController.deviceFallback = viewSettings?.ttsDeviceFallback ?? true;
+  }, [ttsController, viewSettings?.ttsDeviceFallback]);
 
   useEffect(() => {
     setLoopState(ttsController?.loopState ?? 'off');
@@ -1065,6 +1074,11 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         // starting. The catch handler rolls both back if the start fails.
         setShowIndicator(true);
         setIsPlaying(true);
+        // The book's auto-generated narration downloads through a controller
+        // of its own while Read Aloud is off: it lets go of the book's cache
+        // before this session opens it, and the queue moves to this session.
+        await stopAutoDownloads(getBookHashFromKey(bookKey));
+        if (startGenerationRef.current !== generation) return;
         const ttsController = new TTSController(
           appService,
           view,
@@ -1074,6 +1088,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         );
         ttsController.setSkipInlineAnnotations(viewSettings.ttsSkipInlineAnnotations ?? false);
         ttsController.setCustomTTSServices(getEnabledCustomTTSServices);
+        ttsController.deviceFallback = viewSettings.ttsDeviceFallback ?? true;
         // The constructor takes the view directly (attachView, which also binds
         // this, only runs on the background-session reattach path), so set the
         // book key here or the per-book audio cache never gets a hash to open.
