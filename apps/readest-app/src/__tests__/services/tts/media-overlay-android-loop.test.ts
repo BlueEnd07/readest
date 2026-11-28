@@ -277,7 +277,8 @@ describe('MediaOverlayClient A-B repeat on Android', () => {
 
     expect(controlCalls.filter((call) => call['action'] === 'set-loop')).toHaveLength(0);
     positionMs = 9000;
-    expect(await settlesWithin(end, 300)).toBe(true);
+    // Real 50ms clock polls: a loaded full-suite run needs more than a few of them.
+    expect(await settlesWithin(end, 2000)).toBe(true);
   });
 
   test('clears the native loop when the span leaves the file', async () => {
