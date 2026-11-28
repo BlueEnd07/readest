@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Narrator Voices</title>
+    <style>
+      :root {
+        --bg: #f7f5f0;
+        --card: #fff;
+        --text: #222;
+        --muted: #6b6b6b;
+        --line: #ddd8cc;
+        --accent: #3d5a80;
+        --danger: #a33;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #181a1d;
+          --card: #22252a;
+          --text: #e8e6e1;
+          --muted: #9a9a9a;
+          --line: #383c43;
+          --accent: #8fb3e0;
+          --danger: #e07a7a;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 16px/1.45 system-ui, sans-serif;
+      }
+      main {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 16px;
+      }
+      h1 {
+        font-size: 1.4rem;
+        margin: 8px 0 4px;
+      }
+      h2 {
+        font-size: 1.1rem;
+        margin: 0 0 12px;
+      }
+      section {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 16px;
+        margin: 16px 0;
+      }
+      label {
+        display: block;
+        font-size: 0.9rem;
+        color: var(--muted);
+        margin: 10px 0 4px;
+      }
+      input,
+      textarea,
+      button {
+        font: inherit;
+        color: inherit;
+      }
+      input[type='text'],
+      input[type='number'],
+      textarea {
+        width: 100%;
+        padding: 8px 10px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--bg);
+      }
+      button {
+        padding: 8px 14px;
+        border: 1px solid var(--accent);
+        border-radius: 6px;
+        background: var(--accent);
+        color: var(--card);
+        cursor: pointer;
+      }
+      button.plain {
+        background: none;
+        color: var(--accent);
+      }
+      button.danger {
+        background: none;
+        border-color: var(--danger);
+        color: var(--danger);
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      input[type='file'] {
+        max-width: 100%;
+      }
+      audio {
+        width: 100%;
+        margin: 8px 0;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+        margin-top: 10px;
+      }
+      .row input[type='text'] {
+        flex: 1;
+        min-width: 160px;
+      }
+      .item {
+        border-top: 1px solid var(--line);
+        padding: 12px 0;
+      }
+      .muted {
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+      code {
+        word-break: break-all;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Narrator voices</h1>
+      <p class="muted">
+        Model: <span id="status">checking…</span><br />
+        In the reader, add a custom TTS service with base URL <code id="base"></code>
+      </p>
+
+      <section>
+        <h2>Find a new narrator</h2>
+        <label for="description">Describe the voice</label>
+        <textarea id="description" rows="2">calm, warm female narrator, slow storytelling pace</textarea>
+        <label for="preview">Preview text (optional, 10–20 seconds of reading works best)</label>
+        <textarea id="preview" rows="3" placeholder="A neutral paragraph is used if empty"></textarea>
+        <div class="row">
+          <label for="count" style="margin: 0">Candidates</label>
+          <input id="count" type="number" min="1" max="6" value="3" style="width: 70px" />
+          <button id="generate">Generate</button>
+          <span id="genStatus" class="muted"></span>
+        </div>
+        <div id="candidates"></div>
+      </section>
+
+      <section>
+        <h2>Narrators</h2>
+        <div id="narrators" class="muted">Loading…</div>
+      </section>
+
+      <section>
+        <h2>Add a narrator from a recording</h2>
+        <label for="upName">Name</label>
+        <input id="upName" type="text" />
+        <label for="upFile">Clip (3–40 s of one speaker, 10–20 s works well)</label>
+        <input id="upFile" type="file" accept="audio/*" />
+        <label for="upText">Exact transcript of the clip</label>
+        <textarea id="upText" rows="3"></textarea>
+        <label for="upDesc">Description (optional)</label>
+        <input id="upDesc" type="text" />
+        <div class="row">
+          <button id="upload">Add narrator</button>
+          <span id="upStatus" class="muted"></span>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const keyName = 'voiceServerKey';
+
+      // Builds an element; children are nodes or text (always set as text, never HTML).
+      const h = (tag, props = {}, ...children) => {
+        const el = Object.assign(document.createElement(tag), props);
+        el.append(...children);
+        return el;
+      };
+
+      async function api(path, { json, ...opts } = {}) {
+        const headers = {};
+        const key = localStorage.getItem(keyName);
+        if (key) headers.Authorization = `Bearer ${key}`;
+        if (json) {
+          headers['Content-Type'] = 'application/json';
+          opts.body = JSON.stringify(json);
+        }
+        const res = await fetch(path, { ...opts, headers });
+        if (res.status === 401) {
+          const entered = prompt('API key for this voice server');
+          if (entered) {
+            localStorage.setItem(keyName, entered);
+            return api(path, { json, ...opts });
+          }
+        }
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.detail ? JSON.stringify(body.detail) : `HTTP ${res.status}`);
+        }
+        return res;
+      }
+
+      // An audio player for a URL fetched with the API key.
+      async function player(path, opts) {
+        const blob = await (await api(path, opts)).blob();
+        return h('audio', { controls: true, src: URL.createObjectURL(blob) });
+      }
+
+      async function refreshStatus() {
+        try {
+          const s = await (await fetch('/health')).json();
+          $('status').textContent =
+            s.status === 'ready' ? `ready, ${s.waiting} waiting` : 'loading (about a minute)…';
+        } catch {
+          $('status').textContent = 'server unreachable';
+        }
+      }
+
+      $('generate').onclick = async () => {
+        const description = $('description').value.trim();
+        const text = $('preview').value.trim() || undefined;
+        const count = Math.max(1, Math.min(6, Number($('count').value) || 3));
+        if (!description) return;
+        $('generate').disabled = true;
+        $('candidates').replaceChildren();
+        try {
+          for (let i = 1; i <= count; i++) {
+            $('genStatus').textContent = `Generating ${i} of ${count}… (about 30 s each)`;
+            const c = await (
+              await api('/api/candidates', { method: 'POST', json: { description, text } })
+            ).json();
+            addCandidate(c, i, await player(`/api/candidates/${c.id}/audio`));
+          }
+          $('genStatus').textContent = 'Listen, then save the one you like.';
+        } catch (e) {
+          $('genStatus').textContent = `Failed: ${e.message}`;
+        } finally {
+          $('generate').disabled = false;
+        }
+      };
+
+      function addCandidate(c, n, audio) {
+        const name = h('input', { type: 'text', placeholder: 'Narrator name' });
+        const save = h('button', { textContent: 'Save as narrator' });
+        save.onclick = async () => {
+          if (!name.value.trim()) return name.focus();
+          save.disabled = true;
+          try {
+            await api('/api/narrators', {
+              method: 'POST',
+              json: { candidate_id: c.id, name: name.value },
+            });
+            save.textContent = 'Saved';
+            loadNarrators();
+          } catch (e) {
+            save.disabled = false;
+            alert(e.message);
+          }
+        };
+        $('candidates').append(
+          h(
+            'div',
+            { className: 'item' },
+            h('div', {}, `Candidate ${n} `, h('span', { className: 'muted' }, `seed ${c.seed}`)),
+            audio,
+            h('div', { className: 'row' }, name, save),
+          ),
+        );
+      }
+
+      async function loadNarrators() {
+        const list = await (await api('/api/narrators')).json();
+        const box = $('narrators');
+        box.className = '';
+        box.replaceChildren(
+          ...list.map(narratorItem),
+          list.length ? '' : h('p', { className: 'muted' }, 'No narrators yet.'),
+        );
+      }
+
+      function narratorItem(n) {
+        const slot = h('div');
+        const play = h('button', { className: 'plain', textContent: 'Play reference' });
+        play.onclick = async () => {
+          const audio = await player(`/api/narrators/${n.id}/audio`);
+          slot.replaceChildren(audio);
+          audio.play();
+        };
+        const sentence = h('input', {
+          type: 'text',
+          value: 'She closed the book and listened to the rain against the window.',
+        });
+        const speak = h('button', { textContent: 'Speak' });
+        speak.onclick = async () => {
+          speak.disabled = true;
+          speak.textContent = 'Speaking…';
+          try {
+            const audio = await player('/v1/audio/speech', {
+              method: 'POST',
+              json: { model: 's2-pro', voice: n.id, input: sentence.value },
+            });
+            slot.replaceChildren(audio);
+            audio.play();
+          } catch (e) {
+            alert(e.message);
+          } finally {
+            speak.disabled = false;
+            speak.textContent = 'Speak';
+          }
+        };
+        const del = h('button', { className: 'danger', textContent: 'Delete' });
+        del.onclick = async () => {
+          if (!confirm(`Delete narrator "${n.name}"?`)) return;
+          await api(`/api/narrators/${n.id}`, { method: 'DELETE' });
+          loadNarrators();
+        };
+        return h(
+          'div',
+          { className: 'item' },
+          h('div', {}, h('strong', {}, n.name), ' ', h('code', { className: 'muted' }, n.id)),
+          n.description ? h('div', { className: 'muted' }, n.description) : '',
+          h('div', { className: 'row' }, play, del),
+          h('div', { className: 'row' }, sentence, speak),
+          slot,
+        );
+      }
+
+      $('upload').onclick = async () => {
+        const file = $('upFile').files[0];
+        if (!file || !$('upName').value.trim() || !$('upText').value.trim()) {
+          $('upStatus').textContent = 'Name, clip and transcript are needed.';
+          return;
+        }
+        const form = new FormData();
+        form.append('name', $('upName').value);
+        form.append('text', $('upText').value);
+        form.append('description', $('upDesc').value);
+        form.append('audio', file);
+        $('upload').disabled = true;
+        try {
+          await api('/api/narrators/upload', { method: 'POST', body: form });
+          $('upStatus').textContent = 'Added.';
+          loadNarrators();
+        } catch (e) {
+          $('upStatus').textContent = `Failed: ${e.message}`;
+        } finally {
+          $('upload').disabled = false;
+        }
+      };
+
+      $('base').textContent = `${location.origin}/v1`;
+      refreshStatus();
+      setInterval(refreshStatus, 5000);
+      loadNarrators().catch((e) => {
+        $('narrators').textContent = `Failed to load: ${e.message}`;
+      });
+    </script>
+  </body>
+</html>
