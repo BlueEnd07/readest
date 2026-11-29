@@ -320,18 +320,20 @@ describe('TTSPanel custom voice narration', () => {
     );
   });
 
-  it('keeps the next chapters ready during Read Aloud, by default', async () => {
-    render(<TTSPanel bookKey='book-1' onRegisterReset={vi.fn()} />);
-    const row = screen.getByText('Keep Next Chapters Ready').closest('label')!;
-    const toggle = row.querySelector('input[type="checkbox"]') as HTMLInputElement;
-    expect(toggle.checked).toBe(true);
-    fireEvent.click(toggle);
+  it('keeps the next 10 chapters ready during Read Aloud by default; the reader sets the number', async () => {
+    const { container } = render(<TTSPanel bookKey='book-1' onRegisterReset={vi.fn()} />);
+    const row = container.querySelector('[data-setting-id="settings.tts.chaptersAhead"]')!;
+    expect(row.textContent).toContain('Chapters to Keep Ready');
+    const field = row.querySelector('input') as HTMLInputElement;
+    expect(field.value).toBe('10');
+    fireEvent.change(field, { target: { value: '25' } });
+    fireEvent.blur(field);
     await waitFor(() =>
       expect(saveViewSettings).toHaveBeenCalledWith(
         {},
         'book-1',
-        'ttsDownloadAhead',
-        false,
+        'ttsChaptersAhead',
+        25,
         false,
         false,
       ),

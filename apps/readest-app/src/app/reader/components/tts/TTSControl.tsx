@@ -46,7 +46,7 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
     tts.getController,
     downloads.chapters,
     activeSectionIndex,
-    tts.ttsClientsInited && !!downloads.downloadsAhead && (viewSettings?.ttsDownloadAhead ?? true),
+    tts.ttsClientsInited && downloads.downloadsAhead ? (viewSettings?.ttsChaptersAhead ?? 10) : 0,
   );
   const isEink = viewSettings?.isEink ?? false;
   const playerStyle = viewSettings?.ttsPlayerStyle ?? 'full';

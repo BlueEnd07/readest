@@ -9,7 +9,7 @@
 // Aloud stops it (stopAutoDownloads) before its own session opens the book's
 // cache, so two controllers never hold that database at once.
 //
-// While Read Aloud plays (TTSConfig.ttsDownloadAhead), the chapter being read
+// While Read Aloud plays (TTSConfig.ttsChaptersAhead), the chapter being read
 // and the ones after it are queued too (queueChaptersAhead).
 
 import type { TOCItem } from '@/libs/document';
@@ -34,8 +34,6 @@ const GENERATED_KEY = 'readest-tts-auto-generated';
 const FIRST_CHAPTER_MIN_CHARS = 2000;
 // Behind the chapters a reader taps (priority 10).
 const AUTO_PRIORITY = 20;
-// Chapters kept ready past the one Read Aloud is in.
-const AHEAD_CHAPTERS = 3;
 // Between the two: the reader is about to hear these.
 export const AHEAD_PRIORITY = 15;
 
@@ -142,15 +140,17 @@ export const stopAutoDownloads = (bookHash: string): Promise<void> =>
   });
 
 // Read Aloud is in chapter `at` (-1: before the first): queue it and the next
-// AHEAD_CHAPTERS, nearest first. Chapters this queued for another place (the
-// reader jumped) are dropped, so the service works on what is heard next.
+// `ahead`, nearest first. Chapters this queued that are no longer among them
+// (the reader jumped, or lowered the number) are dropped, so the service
+// works on what is heard next.
 export const queueChaptersAhead = (
   bookHash: string,
   chapters: DownloadChapter[],
   at: number,
   statuses: Map<number, SectionCacheStatus>,
+  ahead: number,
 ): void => {
-  const wanted = chapters.slice(Math.max(at, 0), at + 1 + AHEAD_CHAPTERS);
+  const wanted = chapters.slice(Math.max(at, 0), at + 1 + ahead);
   const store = useTTSDownloadStore.getState();
   for (const item of store.itemsForBook(bookHash)) {
     if (item.priority !== AHEAD_PRIORITY) continue;

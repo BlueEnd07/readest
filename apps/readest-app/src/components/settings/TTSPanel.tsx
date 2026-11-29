@@ -31,6 +31,7 @@ import {
   SettingsSwitchRow,
 } from './primitives';
 import CustomTTSServices from './CustomTTSServices';
+import NumberInput from './NumberInput';
 import TTSVoicesPage from './TTSVoicesPage';
 import TTSHighlightStyleEditor, { TTSHighlightStyle } from './theme/TTSHighlightStyleEditor';
 
@@ -82,7 +83,7 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
   const [ttsDeviceFallback, setTtsDeviceFallback] = useState(
     viewSettings.ttsDeviceFallback ?? true,
   );
-  const [ttsDownloadAhead, setTtsDownloadAhead] = useState(viewSettings.ttsDownloadAhead ?? true);
+  const [ttsChaptersAhead, setTtsChaptersAhead] = useState(viewSettings.ttsChaptersAhead ?? 10);
   const [ttsHighlightStyle, setTtsHighlightStyle] = useState(
     viewSettings.ttsHighlightOptions.style,
   );
@@ -112,7 +113,7 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
       ttsSkipInlineAnnotations: setTtsSkipInlineAnnotations,
       ttsAutoGenerate: setTtsAutoGenerate as React.Dispatch<React.SetStateAction<string>>,
       ttsDeviceFallback: setTtsDeviceFallback,
-      ttsDownloadAhead: setTtsDownloadAhead,
+      ttsChaptersAhead: setTtsChaptersAhead,
     });
   };
 
@@ -172,10 +173,10 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
   }, [ttsDeviceFallback]);
 
   useEffect(() => {
-    if (ttsDownloadAhead === viewSettings.ttsDownloadAhead) return;
-    saveViewSettings(envConfig, bookKey, 'ttsDownloadAhead', ttsDownloadAhead, false, false);
+    if (ttsChaptersAhead === viewSettings.ttsChaptersAhead) return;
+    saveViewSettings(envConfig, bookKey, 'ttsChaptersAhead', ttsChaptersAhead, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ttsDownloadAhead]);
+  }, [ttsChaptersAhead]);
 
   // Every engine's voices, for the Voices page and to name the default here.
   // Loaded again when a custom service is added or edited, so its voices are
@@ -321,12 +322,13 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
             ]}
           />
         </SettingsRow>
-        <SettingsSwitchRow
-          label={_('Keep Next Chapters Ready')}
-          description={_('Download the next 3 chapters during Read Aloud')}
-          checked={ttsDownloadAhead}
-          onChange={() => setTtsDownloadAhead(!ttsDownloadAhead)}
-          data-setting-id='settings.tts.downloadAhead'
+        <NumberInput
+          label={_('Chapters to Keep Ready')}
+          value={ttsChaptersAhead}
+          onChange={(value) => setTtsChaptersAhead(Math.round(value))}
+          min={0}
+          max={50}
+          data-setting-id='settings.tts.chaptersAhead'
         />
         <SettingsSwitchRow
           label={_('Use Device Voice')}

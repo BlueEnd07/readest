@@ -480,11 +480,11 @@ export interface TTSConfig {
   ttsPauseAfterSentence: boolean;
   // Custom voices (TTSCapabilities.downloadsAhead): chapters queued for
   // download when the book opens, the device voice reading the sections
-  // whose narration is not downloaded, and the chapters after the one being
-  // read queued while Read Aloud plays.
+  // whose narration is not downloaded, and how many chapters after the one
+  // being read are queued while Read Aloud plays (0: none).
   ttsAutoGenerate: TTSAutoGenerate;
   ttsDeviceFallback: boolean;
-  ttsDownloadAhead: boolean;
+  ttsChaptersAhead: number;
 }
 
 export interface TranslatorConfig {

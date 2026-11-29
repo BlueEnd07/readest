@@ -670,7 +670,7 @@ describe('services/constants', () => {
     it('auto-generates the first chapter and falls back to the device voice by default', () => {
       expect(DEFAULT_TTS_CONFIG.ttsAutoGenerate).toBe('first');
       expect(DEFAULT_TTS_CONFIG.ttsDeviceFallback).toBe(true);
-      expect(DEFAULT_TTS_CONFIG.ttsDownloadAhead).toBe(true);
+      expect(DEFAULT_TTS_CONFIG.ttsChaptersAhead).toBe(10);
     });
 
     it('has ttsHighlightOptions with style and color', () => {
