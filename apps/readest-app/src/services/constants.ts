@@ -573,6 +573,7 @@ export const DEFAULT_TTS_CONFIG: TTSConfig = {
   ttsPauseAfterSentence: false,
   ttsAutoGenerate: 'first',
   ttsDeviceFallback: true,
+  ttsDownloadAhead: true,
 };
 
 export const DEFAULT_TRANSLATOR_CONFIG: TranslatorConfig = {

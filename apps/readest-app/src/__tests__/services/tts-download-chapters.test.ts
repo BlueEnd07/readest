@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 
 import {
   chapterDownloadStatus,
+  chapterIndexAt,
   deriveDownloadChapters,
   firstChapterWithText,
 } from '@/services/tts/downloadChapters';
@@ -164,5 +165,25 @@ describe('firstChapterWithText', () => {
     const picked = await firstChapterWithText(chapters, async () => 10, 1000);
     expect(picked?.key).toBe('cover');
     expect(await firstChapterWithText([], async () => 0, 1000)).toBeUndefined();
+  });
+});
+
+describe('chapterIndexAt', () => {
+  const chapter = (startSection: number, endSection: number) => ({
+    key: String(startSection),
+    label: '',
+    depth: 0,
+    startSection,
+    endSection,
+  });
+  const chapters = [chapter(2, 5), chapter(5, 6), chapter(6, 9)];
+
+  test('finds the chapter a section belongs to, anywhere in its span', () => {
+    expect([2, 4, 5, 8].map((section) => chapterIndexAt(chapters, section))).toEqual([0, 0, 1, 2]);
+  });
+
+  test('is -1 before the first chapter', () => {
+    expect(chapterIndexAt(chapters, 1)).toBe(-1);
+    expect(chapterIndexAt([], 0)).toBe(-1);
   });
 });

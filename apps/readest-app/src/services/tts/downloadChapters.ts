@@ -101,6 +101,11 @@ export const chapterDownloadStatus = (
   return anyRecorded ? 'partial' : 'none';
 };
 
+// The chapter `section` is in: the last one starting at or before it, -1
+// before the first.
+export const chapterIndexAt = (chapters: DownloadChapter[], section: number): number =>
+  chapters.filter((chapter) => chapter.startSection <= section).length - 1;
+
 export const chapterSections = (chapter: DownloadChapter): number[] =>
   Array.from(
     { length: chapter.endSection - chapter.startSection },

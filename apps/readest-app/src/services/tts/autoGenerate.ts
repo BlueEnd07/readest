@@ -8,13 +8,18 @@
 // others already queued for the book, download without pressing Speak. Read
 // Aloud stops it (stopAutoDownloads) before its own session opens the book's
 // cache, so two controllers never hold that database at once.
+//
+// While Read Aloud plays (TTSConfig.ttsDownloadAhead), the chapter being read
+// and the ones after it are queued too (queueChaptersAhead).
 
 import type { TOCItem } from '@/libs/document';
 import { useTTSDownloadStore } from '@/store/ttsDownloadStore';
 import {
   chapterDownloadStatus,
+  type DownloadChapter,
   deriveDownloadChapters,
   firstChapterWithText,
+  type SectionCacheStatus,
 } from './downloadChapters';
 import type { TTSController } from './TTSController';
 import { ttsDownloadManager } from './ttsDownloadManager';
@@ -29,6 +34,10 @@ const GENERATED_KEY = 'readest-tts-auto-generated';
 const FIRST_CHAPTER_MIN_CHARS = 2000;
 // Behind the chapters a reader taps (priority 10).
 const AUTO_PRIORITY = 20;
+// Chapters kept ready past the one Read Aloud is in.
+const AHEAD_CHAPTERS = 3;
+// Between the two: the reader is about to hear these.
+export const AHEAD_PRIORITY = 15;
 
 export interface AutoGenerateBook {
   bookHash: string;
@@ -131,3 +140,27 @@ export const stopAutoDownloads = (bookHash: string): Promise<void> =>
     await ttsDownloadManager.releaseController(bookHash, controller);
     await controller.shutdown();
   });
+
+// Read Aloud is in chapter `at` (-1: before the first): queue it and the next
+// AHEAD_CHAPTERS, nearest first. Chapters this queued for another place (the
+// reader jumped) are dropped, so the service works on what is heard next.
+export const queueChaptersAhead = (
+  bookHash: string,
+  chapters: DownloadChapter[],
+  at: number,
+  statuses: Map<number, SectionCacheStatus>,
+): void => {
+  const wanted = chapters.slice(Math.max(at, 0), at + 1 + AHEAD_CHAPTERS);
+  const store = useTTSDownloadStore.getState();
+  for (const item of store.itemsForBook(bookHash)) {
+    if (item.priority !== AHEAD_PRIORITY) continue;
+    if (!wanted.some((chapter) => chapter.key === item.chapterKey)) {
+      ttsDownloadManager.cancelItem(item.id);
+    }
+  }
+  for (const chapter of wanted) {
+    if (chapterDownloadStatus(chapter, statuses) === 'complete') continue;
+    if (store.itemForChapter(bookHash, chapter.key)) continue;
+    ttsDownloadManager.queueChapter(bookHash, chapter, AHEAD_PRIORITY);
+  }
+};

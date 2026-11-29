@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   attachController: vi.fn(),
   releaseController: vi.fn().mockResolvedValue(undefined),
   queueChapter: vi.fn(),
+  cancelItem: vi.fn(),
   getSessionByHash: vi.fn(() => null as unknown),
   stopBook: vi.fn().mockResolvedValue(undefined),
 }));
@@ -23,13 +24,19 @@ vi.mock('@/services/tts/ttsDownloadManager', () => ({
     attachController: mocks.attachController,
     releaseController: mocks.releaseController,
     queueChapter: mocks.queueChapter,
+    cancelItem: mocks.cancelItem,
   },
 }));
 vi.mock('@/services/tts/TTSSessionManager', () => ({
   ttsSessionManager: { getSessionByHash: mocks.getSessionByHash, stopBook: mocks.stopBook },
 }));
 
-import { startAutoDownloads, stopAutoDownloads } from '@/services/tts/autoGenerate';
+import {
+  AHEAD_PRIORITY,
+  queueChaptersAhead,
+  startAutoDownloads,
+  stopAutoDownloads,
+} from '@/services/tts/autoGenerate';
 
 const toc: TOCItem[] = ['cover', 'one', 'two', 'three'].map((label, i) => ({
   id: i,
@@ -180,5 +187,49 @@ describe('auto-generated narration', () => {
     await Promise.all([start, stop]);
     expect(controller.shutdown).toHaveBeenCalled();
     expect(mocks.releaseController).toHaveBeenCalledWith('hash', controller);
+  });
+});
+
+// While Read Aloud plays with a custom voice, the chapter being read and the
+// next three stay queued, so narration is ready before the reader gets there.
+describe('chapters ahead of Read Aloud', () => {
+  const chapters = Array.from({ length: 8 }, (_, i) => ({
+    key: String(i),
+    label: `Chapter ${i}`,
+    depth: 0,
+    startSection: i,
+    endSection: i + 1,
+  }));
+
+  test('queues the chapter being read and the next three, nearest first', () => {
+    queueChaptersAhead('hash', chapters, 2, new Map());
+    expect(queuedKeys()).toEqual(['2', '3', '4', '5']);
+    expect(mocks.queueChapter.mock.calls.every((call) => call[2] === AHEAD_PRIORITY)).toBe(true);
+  });
+
+  test('skips a chapter already downloaded or already queued', () => {
+    useTTSDownloadStore.getState().enqueue(chapters[4]!, 'hash');
+    queueChaptersAhead('hash', chapters, 2, new Map([[3, packed]]));
+    expect(queuedKeys()).toEqual(['2', '5']);
+  });
+
+  test('queues what is left at the end of the book, and the first three before chapter one', () => {
+    queueChaptersAhead('hash', chapters, 6, new Map());
+    expect(queuedKeys()).toEqual(['6', '7']);
+    mocks.queueChapter.mockClear();
+    queueChaptersAhead('hash', chapters, -1, new Map());
+    expect(queuedKeys()).toEqual(['0', '1', '2']);
+  });
+
+  test('after a jump, drops the chapters it queued for where the reader was', () => {
+    const store = useTTSDownloadStore.getState();
+    store.enqueue(chapters[1]!, 'hash', AHEAD_PRIORITY);
+    store.enqueue(chapters[4]!, 'hash', AHEAD_PRIORITY);
+    // Tapped by the reader, and another book's: not this feature's to drop.
+    store.enqueue(chapters[0]!, 'hash');
+    store.enqueue(chapters[1]!, 'other', AHEAD_PRIORITY);
+    queueChaptersAhead('hash', chapters, 4, new Map());
+    expect(mocks.cancelItem.mock.calls).toEqual([['hash:1']]);
+    expect(queuedKeys()).toEqual(['5', '6', '7']);
   });
 });

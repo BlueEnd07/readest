@@ -320,6 +320,24 @@ describe('TTSPanel custom voice narration', () => {
     );
   });
 
+  it('keeps the next chapters ready during Read Aloud, by default', async () => {
+    render(<TTSPanel bookKey='book-1' onRegisterReset={vi.fn()} />);
+    const row = screen.getByText('Keep Next Chapters Ready').closest('label')!;
+    const toggle = row.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(saveViewSettings).toHaveBeenCalledWith(
+        {},
+        'book-1',
+        'ttsDownloadAhead',
+        false,
+        false,
+        false,
+      ),
+    );
+  });
+
   it('reads with the device voice where narration is not downloaded, by default', async () => {
     render(<TTSPanel bookKey='book-1' onRegisterReset={vi.fn()} />);
     const row = screen.getByText('Use Device Voice').closest('label')!;

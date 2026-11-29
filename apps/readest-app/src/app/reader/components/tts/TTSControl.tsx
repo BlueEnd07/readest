@@ -4,6 +4,7 @@ import { useThemeStore } from '@/store/themeStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useTTSControl } from '@/app/reader/hooks/useTTSControl';
+import { useTTSDownloadAhead } from '@/app/reader/hooks/useTTSDownloadAhead';
 import { useTTSDownloads } from '@/app/reader/hooks/useTTSDownloads';
 import { Insets } from '@/types/misc';
 import { eventDispatcher } from '@/utils/event';
@@ -40,6 +41,13 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
   const activeSectionIndex = tts.ttsSectionIndex;
 
   const viewSettings = getViewSettings(bookKey);
+  useTTSDownloadAhead(
+    bookKey,
+    tts.getController,
+    downloads.chapters,
+    activeSectionIndex,
+    tts.ttsClientsInited && !!downloads.downloadsAhead && (viewSettings?.ttsDownloadAhead ?? true),
+  );
   const isEink = viewSettings?.isEink ?? false;
   const playerStyle = viewSettings?.ttsPlayerStyle ?? 'full';
   const hasTimeline = tts.ttsClientsInited && tts.handleSupportsPlaybackInfo();
