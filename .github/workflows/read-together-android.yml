@@ -86,6 +86,16 @@ jobs:
           pnpm tauri icon ../../data/icons/readest-book.png
           git checkout .
 
+          # Its own app id and name, so it installs beside the official Readest
+          # (same id + another signing key is refused by Android). The Kotlin
+          # namespace stays, so no source moves.
+          gradle=src-tauri/gen/android/app/build.gradle.kts
+          strings=src-tauri/gen/android/app/src/main/res/values/strings.xml
+          sed -i 's/applicationId = "com.bilingify.readest"/applicationId = "io.github.blueend07.readtogether"/' "$gradle"
+          sed -i 's/>Readest</>Read Together</g' "$strings"
+          grep -q 'applicationId = "io.github.blueend07.readtogether"' "$gradle"
+          grep -q '<string name="app_name">Read Together</string>' "$strings"
+
           pushd src-tauri/gen/android
           echo "keyAlias=$ANDROID_KEY_ALIAS" > keystore.properties
           echo "password=$ANDROID_KEY_PASSWORD" >> keystore.properties
