@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
     { name: 'Translation', tooltip: '5% used', used: 5, total: 100, unit: 'K' },
   ],
   setIsDropdownOpen: vi.fn(),
+  user: { email: 'reader@example.test', user_metadata: {} } as object | null,
 }));
 
 vi.mock('@/hooks/useAppRouter', () => ({ useAppRouter: () => mocks.router }));
@@ -40,9 +41,7 @@ vi.mock('@/hooks/useTransferQueue', () => ({
   }),
 }));
 vi.mock('@/context/AuthContext', () => ({
-  useAuth: () => ({
-    user: { email: 'reader@example.test', user_metadata: {} },
-  }),
+  useAuth: () => ({ user: mocks.user }),
 }));
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({ envConfig: {}, appService: { hasWindow: false } }),
@@ -134,6 +133,22 @@ it('opens each Account menu entry on the account page', () => {
 
   fireEvent.click(screen.getByText('Sign Out'));
   expect(mocks.handleLogout).toHaveBeenCalledTimes(1);
+});
+
+it('offers Sign In to a signed-out reader, except in a build without sign-in', () => {
+  const signedIn = mocks.user;
+  mocks.user = null;
+  const menu = <SettingsMenu onPullLibrary={vi.fn()} setIsDropdownOpen={mocks.setIsDropdownOpen} />;
+  render(menu);
+  expect(screen.getByText('Sign In')).toBeTruthy();
+  cleanup();
+
+  vi.stubEnv('NEXT_PUBLIC_DISABLE_SIGN_IN', 'true');
+  render(menu);
+  vi.unstubAllEnvs();
+  mocks.user = signedIn;
+  expect(screen.queryByText('Sign In')).toBeNull();
+  expect(screen.getByText('Settings')).toBeTruthy();
 });
 
 it('drops Data Sync from Advanced Settings, now Sync Settings under Account', () => {

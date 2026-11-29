@@ -2,6 +2,7 @@ import type { TTSWordBoundary } from '@/libs/edgeTTS';
 import { getReadestVoiceAPIBaseUrl } from '@/services/environment';
 import { getAccessToken, getSubscriptionPlan, isVoiceTierInPlan } from '@/utils/access';
 import { fetchWithAuth } from '@/utils/fetch';
+import { isSignInEnabled } from '@/utils/signIn';
 import { readNDJSON } from '@/utils/ndjson';
 import { estimateSentenceSeconds } from '../ttsDuration';
 import type { TTSVoice } from '../types';
@@ -330,6 +331,8 @@ export class ReadestVoiceProvider implements SpeechProvider {
   // service is always on: the last list the server gave answers at once and
   // outlives any failed or slow request (offline, cold server).
   async #fetchVoices(): Promise<TTSVoice[]> {
+    // Every voice needs an account: without sign-in there is none to offer.
+    if (!isSignInEnabled()) return [];
     const token = await getAccessToken();
     const refreshed = this.#fetchCatalog(token);
     const catalog = readSavedCatalog() ?? (await refreshed) ?? [];

@@ -17,6 +17,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { LibraryCoverFitType, LibraryViewModeType } from '@/types/settings';
 import { navigateToLogin } from '@/utils/nav';
+import { isSignInEnabled } from '@/utils/signIn';
 import { isReadestCloudStorageActive } from '@/services/sync/cloudSyncProvider';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isAudiobook } from '@/utils/audiobook';
@@ -331,8 +332,10 @@ const BookItem: React.FC<BookItemProps> = ({
                   // Same for an ABS book: it streams from the server and never has
                   // uploadedAt/downloadedAt set, so without this check the badge
                   // would render forever and Upload would always fail.
+                  // Nor does a reader who cannot sign in: the badge would do nothing.
                   !isFeedBook(book) &&
                   !isAudiobook(book) &&
+                  (user || isSignInEnabled()) &&
                   (!book.uploadedAt || (book.uploadedAt && !book.downloadedAt)) && (
                     <button
                       aria-label={!book.uploadedAt ? _('Upload Book') : _('Download Book')}

@@ -204,6 +204,19 @@ describe('voices and init', () => {
     });
   });
 
+  it('lists no voices in a build without sign-in: none could be played', async () => {
+    vi.stubEnv('NEXT_PUBLIC_DISABLE_SIGN_IN', 'true');
+    m.getAccessToken.mockResolvedValue(null);
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.json({ voices: VOICES }));
+    const voices = await new ReadestVoiceProvider(events).getAllVoices();
+    vi.unstubAllEnvs();
+
+    expect(voices).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('fetches the voices once for getAllVoices + init', async () => {
     expect(await provider.getAllVoices()).toEqual(VOICES);
     expect(await provider.init()).toBe(true);

@@ -65,6 +65,10 @@ jobs:
       - name: create .env.local file for Next.js
         run: |
           echo "NEXT_PUBLIC_APP_PLATFORM=tauri" >> .env.local
+          # A personal build: no Readest account, so no sign-in page and no
+          # features held back for a paid plan.
+          echo "NEXT_PUBLIC_DISABLE_SIGN_IN=true" >> .env.local
+          echo "NEXT_PUBLIC_SELF_HOSTED=true" >> .env.local
           cp .env.local apps/readest-app/.env.local
 
       - name: build Android apk

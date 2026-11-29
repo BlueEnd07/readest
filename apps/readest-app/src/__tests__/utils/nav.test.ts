@@ -195,6 +195,15 @@ describe('navigateToLogin', () => {
     expect(url).toContain(encodeURIComponent('/library?q=test'));
   });
 
+  test('stays on the page in a build without sign-in', () => {
+    vi.stubEnv('NEXT_PUBLIC_DISABLE_SIGN_IN', 'true');
+    const router = mockRouter();
+    navigateToLogin(router);
+    vi.unstubAllEnvs();
+
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
   test('uses / as redirect when already on /auth', () => {
     Object.defineProperty(window, 'location', {
       value: { pathname: '/auth', search: '' },

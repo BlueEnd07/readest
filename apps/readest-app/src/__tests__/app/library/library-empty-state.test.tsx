@@ -49,6 +49,17 @@ describe('LibraryEmptyState', () => {
     expect(screen.getByRole('button', { name: 'Sign in to sync your library' })).toBeTruthy();
   });
 
+  it('offers no sign-in in a build without sign-in', () => {
+    vi.stubEnv('NEXT_PUBLIC_DISABLE_SIGN_IN', 'true');
+    useEnvMock.mockReturnValue({ appService: { isMobile: true } });
+    useAuthMock.mockReturnValue({ user: null });
+    render(<LibraryEmptyState onImport={vi.fn()} />);
+    vi.unstubAllEnvs();
+
+    expect(screen.getByRole('button', { name: 'Import Books' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Sign in to sync your library' })).toBeNull();
+  });
+
   it('renders mobile description (no drag-drop language) when appService.isMobile', () => {
     useEnvMock.mockReturnValue({ appService: { isMobile: true } });
     useAuthMock.mockReturnValue({ user: null });
