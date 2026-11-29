@@ -82,6 +82,19 @@ In the reader's TTS settings, under Custom TTS Services, add a service:
 - Model: anything (for example `s2-pro`)
 - Voices: leave empty; the narrators are listed by the server
 
+### Over Tailscale
+
+Windows Firewall may block the server's Python from other devices (an old "Cancel" on the
+firewall prompt leaves a Block rule that needs an administrator to remove). Publishing the
+port through Tailscale avoids that and adds HTTPS, with no administrator rights:
+
+```
+tailscale serve --bg --https=8880 http://127.0.0.1:8880
+```
+
+The Base URL is then `https://<pc-name>.<tailnet>.ts.net:8880/v1`, reachable only from the
+tailnet. The setting survives restarts; `tailscale serve --https=8880 off` removes it.
+
 ## Endpoints
 
 | Method and path                      | Purpose                                                       |
