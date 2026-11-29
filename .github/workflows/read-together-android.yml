@@ -88,13 +88,14 @@ jobs:
 
           # Its own app id and name, so it installs beside the official Readest
           # (same id + another signing key is refused by Android). The Kotlin
-          # namespace stays, so no source moves.
+          # namespace stays, so no source moves. Both files are in git; each
+          # check fails the build if its substitution stops matching.
           gradle=src-tauri/gen/android/app/build.gradle.kts
-          strings=src-tauri/gen/android/app/src/main/res/values/strings.xml
+          manifest=src-tauri/gen/android/app/src/main/AndroidManifest.xml
           sed -i 's/applicationId = "com.bilingify.readest"/applicationId = "io.github.blueend07.readtogether"/' "$gradle"
-          sed -i 's/>Readest</>Read Together</g' "$strings"
-          grep -q 'applicationId = "io.github.blueend07.readtogether"' "$gradle"
-          grep -q '<string name="app_name">Read Together</string>' "$strings"
+          sed -i 's/android:label="@string\/\(app_name\|main_activity_title\)"/android:label="Read Together"/' "$manifest"
+          grep -q 'applicationId = "io.github.blueend07.readtogether"' "$gradle" || { echo "app id not set"; exit 1; }
+          [ "$(grep -c 'android:label="Read Together"' "$manifest")" = 2 ] || { echo "app name not set"; exit 1; }
 
           pushd src-tauri/gen/android
           echo "keyAlias=$ANDROID_KEY_ALIAS" > keystore.properties
