@@ -86,21 +86,32 @@ const ETHAN = {
   disabled: true,
 };
 vi.mock('@/services/tts/voiceLibrary', () => ({
-  loadVoiceLibrary: async () => ({
-    languages: ['en', 'fr'],
-    getVoices: async (lang: string) =>
-      lang === 'en'
-        ? [
-            {
-              id: 'readest-tts',
-              name: 'Readest Voice',
-              engine: 'readest-tts',
-              voices: [HEART, ETHAN],
-            },
-            { id: 'edge-tts', name: 'Edge TTS', engine: 'edge-tts', voices: [ARIA] },
-          ]
-        : [],
-  }),
+  // Like the real one, the library holds the custom services it was loaded with.
+  loadVoiceLibrary: async ({ customServices }: { customServices: () => { name: string }[] }) => {
+    const custom = customServices().map(({ name }) => ({
+      id: `custom-tts:${name}`,
+      name,
+      literalName: true,
+      engine: 'custom-tts',
+      voices: [{ id: `${name}:violet`, name: 'Violet', literalName: true, lang: 'mul' }],
+    }));
+    return {
+      languages: ['en', 'fr'],
+      getVoices: async (lang: string) =>
+        lang === 'en'
+          ? [
+              ...custom,
+              {
+                id: 'readest-tts',
+                name: 'Readest Voice',
+                engine: 'readest-tts',
+                voices: [HEART, ETHAN],
+              },
+              { id: 'edge-tts', name: 'Edge TTS', engine: 'edge-tts', voices: [ARIA] },
+            ]
+          : [],
+    };
+  },
 }));
 
 vi.mock('@/services/tts/voicePreview', () => ({
@@ -372,6 +383,19 @@ describe('TTSPanel custom TTS services', () => {
     expect(state.push).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText('Add TTS Service'));
     expect(screen.getByLabelText('Base URL')).toBeTruthy();
+  });
+
+  it("lists a service's voices in the voice library as soon as it is saved", async () => {
+    render(<TTSPanel bookKey='' onRegisterReset={vi.fn()} />);
+    await screen.findByText('English · Automatic');
+    fireEvent.click(getCustomServicesRow());
+    fireEvent.click(screen.getByText('Add TTS Service'));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Fish' } });
+    fireEvent.click(screen.getByText('Save'));
+    fireEvent.click(screen.getByText('TTS'));
+    fireEvent.click(await screen.findByText('Voice Library'));
+    await screen.findByText('Aria');
+    expect(await screen.findByText('Violet')).toBeTruthy();
   });
 });
 

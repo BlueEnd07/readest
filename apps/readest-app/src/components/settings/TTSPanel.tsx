@@ -20,7 +20,7 @@ import {
 import { getTTSCacheConfig, setTTSCacheConfig } from '@/services/tts/providers/bookCacheStore';
 import { TTSUtils } from '@/services/tts/TTSUtils';
 import { loadVoiceLibrary, type VoiceLibrary } from '@/services/tts/voiceLibrary';
-import { getEnabledCustomTTSServices } from '@/store/customTTSStore';
+import { getEnabledCustomTTSServices, useCustomTTSStore } from '@/store/customTTSStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { getVoiceLanguageName } from '@/components/tts/VoiceList';
 import {
@@ -170,6 +170,9 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
   }, [ttsDeviceFallback]);
 
   // Every engine's voices, for the Voices page and to name the default here.
+  // Loaded again when a custom service is added or edited, so its voices are
+  // there without reopening Settings.
+  const customServices = useCustomTTSStore((s) => s.services);
   useEffect(() => {
     let current = true;
     loadVoiceLibrary({
@@ -180,7 +183,7 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
     return () => {
       current = false;
     };
-  }, [appService, hasPremium]);
+  }, [appService, hasPremium, customServices]);
 
   const refreshDefaultVoiceName = async () => {
     const chosen = TTSUtils.getDefaultVoice(voiceLang);
