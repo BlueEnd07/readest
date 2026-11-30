@@ -9,6 +9,7 @@ const COMMANDS: &[&str] = &[
     "set_voice",
     "get_all_voices",
     "set_media_session_active",
+    "set_download_keep_alive",
     "update_media_session_state",
     "update_media_session_metadata",
     "update_media_library",

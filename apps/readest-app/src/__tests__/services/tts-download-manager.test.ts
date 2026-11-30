@@ -75,6 +75,57 @@ describe('TTSDownloadManager', () => {
     localStorage.clear();
   });
 
+  // What keeps the app running in the background goes by this: a chapter
+  // waiting for a book that is not open downloads nothing.
+  test('a book is busy while a chapter is queued for it and it can download', async () => {
+    const { controller, downloader } = makeController();
+    downloader.download.mockImplementationOnce(() => new Promise(() => {}));
+    const manager = new TTSDownloadManager();
+    const seen: boolean[] = [];
+    manager.subscribe(() => seen.push(manager.isBusy('book')));
+
+    manager.queueChapter('book', chapter('a', 0, 1));
+    expect(manager.isBusy('book')).toBe(false);
+
+    manager.attachController('book', () => controller);
+    expect(manager.isBusy('book')).toBe(true);
+    expect(manager.isBusy('other')).toBe(false);
+    await vi.waitFor(() => expect(downloader.download).toHaveBeenCalled());
+    expect(manager.isBusy('book')).toBe(true);
+
+    manager.detachController('book');
+    expect(manager.isBusy('book')).toBe(false);
+    expect(seen.at(-2)).toBe(true);
+    expect(seen.at(-1)).toBe(false);
+  });
+
+  test('a book is no longer busy once its chapters are downloaded', async () => {
+    const { controller } = makeController();
+    const manager = new TTSDownloadManager();
+    const seen: boolean[] = [];
+    manager.subscribe(() => seen.push(manager.isBusy('book')));
+    manager.queueChapter('book', chapter('a', 0, 1));
+    manager.attachController('book', () => controller);
+
+    await vi.waitFor(() => expect(manager.isBusy('book')).toBe(false));
+    expect(seen).toContain(true);
+    expect(seen.at(-1)).toBe(false);
+  });
+
+  test('a book whose chapter failed for good is not busy', async () => {
+    const { controller, downloader } = makeController();
+    downloader.download.mockRejectedValue(new SpeechSynthesisFatalError('quota'));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const manager = new TTSDownloadManager();
+    manager.queueChapter('book', chapter('a', 0, 1));
+    manager.attachController('book', () => controller);
+
+    await vi.waitFor(() =>
+      expect(useTTSDownloadStore.getState().items['book:a']?.status).toBe('failed'),
+    );
+    expect(manager.isBusy('book')).toBe(false);
+  });
+
   test('processes queued chapters in order, one at a time', async () => {
     const { downloader, controller, beginDownloadSections, completeDownloadSections } =
       makeController();

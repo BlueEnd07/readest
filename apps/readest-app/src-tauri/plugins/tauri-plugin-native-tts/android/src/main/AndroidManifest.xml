@@ -5,4 +5,23 @@
       <action android:name="android.intent.action.TTS_SERVICE" />
     </intent>
   </queries>
+
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+  <application>
+    <!-- Keeps the app running while narration downloads in the background.
+         specialUse, not dataSync: Android 15 stops a dataSync service after
+         six hours a day, and a long book takes longer than that. -->
+    <service
+      android:name="com.readest.native_tts.NarrationDownloadService"
+      android:foregroundServiceType="specialUse"
+      android:stopWithTask="true"
+      android:exported="false">
+      <property
+        android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+        android:value="Keeps narration downloading while the app is in the background" />
+    </service>
+  </application>
 </manifest>

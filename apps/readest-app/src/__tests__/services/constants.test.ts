@@ -671,6 +671,7 @@ describe('services/constants', () => {
       expect(DEFAULT_TTS_CONFIG.ttsAutoGenerate).toBe('first');
       expect(DEFAULT_TTS_CONFIG.ttsDeviceFallback).toBe(true);
       expect(DEFAULT_TTS_CONFIG.ttsChaptersAhead).toBe(10);
+      expect(DEFAULT_TTS_CONFIG.ttsBackgroundDownload).toBe(true);
     });
 
     it('has ttsHighlightOptions with style and color', () => {

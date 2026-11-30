@@ -485,6 +485,8 @@ export interface TTSConfig {
   ttsAutoGenerate: TTSAutoGenerate;
   ttsDeviceFallback: boolean;
   ttsChaptersAhead: number;
+  // Android: keep the app running while narration downloads.
+  ttsBackgroundDownload: boolean;
 }
 
 export interface TranslatorConfig {

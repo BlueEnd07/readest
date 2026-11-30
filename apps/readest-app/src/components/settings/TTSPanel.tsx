@@ -84,6 +84,9 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
     viewSettings.ttsDeviceFallback ?? true,
   );
   const [ttsChaptersAhead, setTtsChaptersAhead] = useState(viewSettings.ttsChaptersAhead ?? 10);
+  const [ttsBackgroundDownload, setTtsBackgroundDownload] = useState(
+    viewSettings.ttsBackgroundDownload ?? true,
+  );
   const [ttsHighlightStyle, setTtsHighlightStyle] = useState(
     viewSettings.ttsHighlightOptions.style,
   );
@@ -114,6 +117,7 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
       ttsAutoGenerate: setTtsAutoGenerate as React.Dispatch<React.SetStateAction<string>>,
       ttsDeviceFallback: setTtsDeviceFallback,
       ttsChaptersAhead: setTtsChaptersAhead,
+      ttsBackgroundDownload: setTtsBackgroundDownload,
     });
   };
 
@@ -177,6 +181,19 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
     saveViewSettings(envConfig, bookKey, 'ttsChaptersAhead', ttsChaptersAhead, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ttsChaptersAhead]);
+
+  useEffect(() => {
+    if (ttsBackgroundDownload === viewSettings.ttsBackgroundDownload) return;
+    saveViewSettings(
+      envConfig,
+      bookKey,
+      'ttsBackgroundDownload',
+      ttsBackgroundDownload,
+      false,
+      false,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ttsBackgroundDownload]);
 
   // Every engine's voices, for the Voices page and to name the default here.
   // Loaded again when a custom service is added or edited, so its voices are
@@ -330,6 +347,15 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
           max={50}
           data-setting-id='settings.tts.chaptersAhead'
         />
+        {appService?.isAndroidApp && (
+          <SettingsSwitchRow
+            label={_('Download in Background')}
+            description={_('Keeps downloading with the screen off')}
+            checked={ttsBackgroundDownload}
+            onChange={() => setTtsBackgroundDownload(!ttsBackgroundDownload)}
+            data-setting-id='settings.tts.backgroundDownload'
+          />
+        )}
         <SettingsSwitchRow
           label={_('Use Device Voice')}
           description={_("When narration isn't downloaded")}

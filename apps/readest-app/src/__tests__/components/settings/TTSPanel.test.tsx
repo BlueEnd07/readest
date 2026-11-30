@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   token: null as string | null,
   user: null as { id: string } | null,
   push: vi.fn(),
+  appService: undefined as { isAndroidApp: boolean } | undefined,
 }));
 
 vi.mock('@/context/AuthContext', () => ({
@@ -36,7 +37,7 @@ vi.mock('@/utils/misc', async (importOriginal) => ({
 }));
 
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ envConfig: {} }),
+  useEnv: () => ({ envConfig: {}, appService: state.appService }),
 }));
 
 vi.mock('@/store/readerStore', () => ({
@@ -338,6 +339,34 @@ describe('TTSPanel custom voice narration', () => {
         false,
       ),
     );
+  });
+
+  it('on Android keeps narration downloading in the background, by default', async () => {
+    state.appService = { isAndroidApp: true };
+    try {
+      render(<TTSPanel bookKey='book-1' onRegisterReset={vi.fn()} />);
+      const row = screen.getByText('Download in Background').closest('label')!;
+      const toggle = row.querySelector('input[type="checkbox"]') as HTMLInputElement;
+      expect(toggle.checked).toBe(true);
+      fireEvent.click(toggle);
+      await waitFor(() =>
+        expect(saveViewSettings).toHaveBeenCalledWith(
+          {},
+          'book-1',
+          'ttsBackgroundDownload',
+          false,
+          false,
+          false,
+        ),
+      );
+    } finally {
+      state.appService = undefined;
+    }
+  });
+
+  it('offers no background download where the app is not suspended', () => {
+    render(<TTSPanel bookKey='book-1' onRegisterReset={vi.fn()} />);
+    expect(screen.queryByText('Download in Background')).toBeNull();
   });
 
   it('reads with the device voice where narration is not downloaded, by default', async () => {

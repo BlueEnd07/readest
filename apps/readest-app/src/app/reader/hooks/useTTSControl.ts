@@ -43,6 +43,7 @@ import {
 } from '@/services/tts/TTSSessionManager';
 import { getAnnotationOverlayColor } from '../utils/annotatorUtil';
 import { useTTSAutoGenerate } from './useTTSAutoGenerate';
+import { useTTSBackgroundDownload } from './useTTSBackgroundDownload';
 
 interface UseTTSControlProps {
   bookKey: string;
@@ -881,6 +882,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   );
 
   useTTSAutoGenerate(bookKey, preprocessSSMLForTTS);
+  useTTSBackgroundDownload(bookKey);
 
   // Section change callback
   const handleSectionChange = useCallback(

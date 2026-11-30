@@ -281,6 +281,9 @@ vi.mock('@/services/tts/autoGenerate', () => ({
 vi.mock('@/app/reader/hooks/useTTSAutoGenerate', () => ({
   useTTSAutoGenerate: mockAutoGenerate.useTTSAutoGenerate,
 }));
+vi.mock('@/app/reader/hooks/useTTSBackgroundDownload', () => ({
+  useTTSBackgroundDownload: vi.fn(),
+}));
 
 vi.mock('@/utils/ssml', () => ({
   genSSMLRaw: vi.fn((s: string) => `<speak>${s}</speak>`),

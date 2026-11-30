@@ -574,6 +574,7 @@ export const DEFAULT_TTS_CONFIG: TTSConfig = {
   ttsAutoGenerate: 'first',
   ttsDeviceFallback: true,
   ttsChaptersAhead: 10,
+  ttsBackgroundDownload: true,
 };
 
 export const DEFAULT_TRANSLATOR_CONFIG: TranslatorConfig = {

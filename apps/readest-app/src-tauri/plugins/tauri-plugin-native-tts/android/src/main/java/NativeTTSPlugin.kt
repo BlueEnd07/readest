@@ -125,6 +125,12 @@ class SetMediaSessionActiveArgs {
 }
 
 @InvokeArg
+class SetDownloadKeepAliveArgs {
+  var active: Boolean? = null
+  var title: String? = null
+}
+
+@InvokeArg
 class PlayoutControlArgs {
     var action: String? = null
     var rate: Double? = null
@@ -730,6 +736,23 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
                 MediaPlaybackService.requestDeactivation(args.sessionId)
             }
             invoke.reject("Failed to set media session active state: ${e.message}")
+        }
+    }
+
+    // Android only, and not a Rust command: the app calls it directly.
+    @Command
+    fun set_download_keep_alive(invoke: Invoke) {
+        val args = invoke.parseArgs(SetDownloadKeepAliveArgs::class.java)
+        try {
+            if (args.active == true) {
+                NarrationDownloadService.start(activity, args.title ?: "")
+            } else {
+                NarrationDownloadService.stop()
+            }
+            invoke.resolve()
+        } catch (e: Exception) {
+            // Android 12+ refuses to start it while the app is in the background.
+            invoke.reject("Failed to set download keep-alive: ${e.message}")
         }
     }
 

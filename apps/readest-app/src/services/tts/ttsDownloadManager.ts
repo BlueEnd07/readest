@@ -53,13 +53,36 @@ export class TTSDownloadManager {
   #retryWaits = new Map<string, ReturnType<typeof setTimeout>>();
   #isProcessing = false;
   #loaded = false;
+  #listeners = new Set<() => void>();
 
   // Bind a book to the session that can download for it. `getController` is
   // re-read per item so a stale closure never outlives the session.
   attachController(bookHash: string, getController: () => TTSController | null): void {
     this.#controllers.set(bookHash, getController);
     this.#ensureLoaded();
+    this.#notify();
     void this.processQueue();
+  }
+
+  // Whether a chapter is downloading, or waiting to, for a book that can
+  // download now. `subscribe` tells when that may have changed.
+  isBusy(bookHash: string): boolean {
+    return (
+      this.#controllers.has(bookHash) &&
+      useTTSDownloadStore
+        .getState()
+        .itemsForBook(bookHash)
+        .some((item) => item.status !== 'failed')
+    );
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  };
+
+  #notify(): void {
+    for (const listener of this.#listeners) listener();
   }
 
   // With `getController`, only that binding: the book may have been bound to
@@ -67,6 +90,7 @@ export class TTSDownloadManager {
   detachController(bookHash: string, getController?: () => TTSController | null): void {
     if (getController && this.#controllers.get(bookHash) !== getController) return;
     this.#controllers.delete(bookHash);
+    this.#notify();
   }
 
   // Stop downloading through `controller` before it shuts down: it is
@@ -421,7 +445,9 @@ export class TTSDownloadManager {
     }
   }
 
+  // Every change to the queue ends here, so this also tells the listeners.
   private persist(): void {
+    this.#notify();
     try {
       if (typeof localStorage === 'undefined') return;
       const data: PersistedQueueData = {
