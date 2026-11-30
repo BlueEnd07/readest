@@ -62,58 +62,20 @@ jobs:
         with:
           key: read-together-android-arm64-cargo
 
-      - name: create .env.local file for Next.js
-        run: |
-          echo "NEXT_PUBLIC_APP_PLATFORM=tauri" >> .env.local
-          # A personal build: no Readest account, so no sign-in page and no
-          # features held back for a paid plan.
-          echo "NEXT_PUBLIC_DISABLE_SIGN_IN=true" >> .env.local
-          echo "NEXT_PUBLIC_SELF_HOSTED=true" >> .env.local
-          # Updates come from this fork's rolling release, not from Readest's:
-          # the app compares its build number with the one in latest.json.
-          echo "NEXT_PUBLIC_BUILD_NUMBER=$GITHUB_RUN_NUMBER" >> .env.local
-          echo "NEXT_PUBLIC_UPDATER_FILE=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/read-together-latest/latest.json" >> .env.local
-          cp .env.local apps/readest-app/.env.local
-
+      # build.sh and publish.sh are also what a PC runs when it builds the APK
+      # itself (scripts/read-together-android/local.sh).
       - name: build Android apk
         timeout-minutes: 90
         env:
           NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
         run: |
           set -euo pipefail
-          cd apps/readest-app/
-          rm -rf src-tauri/gen/android
-          pnpm tauri android init
-          pnpm tauri icon ../../data/icons/readest-book.png
-          git checkout .
-
-          # Its own app id and name, so it installs beside the official Readest
-          # (same id + another signing key is refused by Android). The Kotlin
-          # namespace stays, so no source moves. Both files are in git; each
-          # check fails the build if its substitution stops matching.
-          gradle=src-tauri/gen/android/app/build.gradle.kts
-          manifest=src-tauri/gen/android/app/src/main/AndroidManifest.xml
-          sed -i 's/applicationId = "com.bilingify.readest"/applicationId = "io.github.blueend07.readtogether"/' "$gradle"
-          sed -i 's/android:label="@string\/\(app_name\|main_activity_title\)"/android:label="Read Together"/' "$manifest"
-          grep -q 'applicationId = "io.github.blueend07.readtogether"' "$gradle" || { echo "app id not set"; exit 1; }
-          [ "$(grep -c 'android:label="Read Together"' "$manifest")" = 2 ] || { echo "app name not set"; exit 1; }
-
-          pushd src-tauri/gen/android
-          echo "keyAlias=$ANDROID_KEY_ALIAS" > keystore.properties
-          echo "password=$ANDROID_KEY_PASSWORD" >> keystore.properties
           base64 -d <<< "$ANDROID_KEY_BASE64" > "$RUNNER_TEMP/keystore.jks"
-          echo "storeFile=$RUNNER_TEMP/keystore.jks" >> keystore.properties
-          popd
-
-          version=$(node -p "require('./package.json').version")
-          apk="ReadTogether_${version}_${GITHUB_SHA::7}_arm64.apk"
-          pnpm tauri android build -t aarch64
-          cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk "$apk"
-          echo "APK_PATH=apps/readest-app/$apk" >> "$GITHUB_ENV"
-          echo "APK_NAME=$apk" >> "$GITHUB_ENV"
+          KEYSTORE_FILE="$RUNNER_TEMP/keystore.jks" bash scripts/read-together-android/build.sh
+          cat "$RUNNER_TEMP/read-together-apk/build.env" >> "$GITHUB_ENV"
 
       - name: upload apk as workflow artifact
         uses: actions/upload-artifact@v4
@@ -124,40 +86,4 @@ jobs:
       - name: publish apk to the rolling release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          tag=read-together-latest
-          if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
-              --title "Read Together (latest build)" \
-              --notes "Latest Android build of the Read Together fork. Install the arm64 APK below."
-          fi
-
-          # The app's update file. Its notes are the commits since the build it
-          # replaces, whose commit is in the update file that build published.
-          prev=$(gh release download "$tag" --pattern latest.json --output - 2>/dev/null | jq -r '.commit // empty' || true)
-          subjects=""
-          if [ -n "$prev" ]; then
-            subjects=$(gh api "repos/$GITHUB_REPOSITORY/compare/$prev...$GITHUB_SHA" \
-              --jq '[.commits[].commit.message | split("\n")[0]] | reverse | .[]' || true)
-          fi
-          [ -n "$subjects" ] || subjects=$(git log -1 --format=%s)
-          notes=$(printf '%s\n' "$subjects" | awk '{ printf "%s%d. %s", (NR > 1 ? " " : ""), NR, $0 }')
-          version=$(node -p "require('./apps/readest-app/package.json').version")
-          jq -n \
-            --arg version "$version+$GITHUB_RUN_NUMBER" \
-            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --arg notes "$notes" \
-            --arg commit "$GITHUB_SHA" \
-            --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/$APK_NAME" \
-            '{version: $version, pub_date: $date, notes: $notes, commit: $commit, platforms: {"android-arm64": {url: $url}}}' \
-            > latest.json
-          cat latest.json
-
-          # The APK goes up before the update file that points at it, and the
-          # older APKs go last, so a phone that checks mid-publish finds a file.
-          gh release upload "$tag" "$APK_PATH" --clobber
-          gh release upload "$tag" latest.json --clobber
-          for old in $(gh release view "$tag" --json assets -q '.assets[].name' | grep '\.apk$' | grep -vx "$APK_NAME" || true); do
-            gh release delete-asset "$tag" "$old" --yes
-          done
+        run: bash scripts/read-together-android/publish.sh
