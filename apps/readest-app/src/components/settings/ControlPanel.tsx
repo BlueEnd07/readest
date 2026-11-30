@@ -11,6 +11,7 @@ import { useResetViewSettings } from '@/hooks/useResetSettings';
 import { useEinkMode } from '@/hooks/useEinkMode';
 import { getStyles } from '@/utils/style';
 import { getMaxInlineSize } from '@/utils/config';
+import { hasOwnUpdateFile } from '@/utils/version';
 import { lockScreenOrientation } from '@/utils/bridge';
 import { saveSysSettings, saveViewSettings } from '@/helpers/settings';
 import { ImageViewerGesture, PageTurnStyle } from '@/types/book';
@@ -896,13 +897,15 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
             checked={isAutoCheckUpdates}
             onChange={toggleAutoCheckUpdates}
           />
-          <SettingsSwitchRow
-            label={_('Nightly Builds')}
-            description={isNightlyChannel ? _('Early daily builds') : ''}
-            checked={isNightlyChannel}
-            onChange={toggleNightlyChannel}
-            data-setting-id='settings.control.nightlyChannel'
-          />
+          {!hasOwnUpdateFile() && (
+            <SettingsSwitchRow
+              label={_('Nightly Builds')}
+              description={isNightlyChannel ? _('Early daily builds') : ''}
+              checked={isNightlyChannel}
+              onChange={toggleNightlyChannel}
+              data-setting-id='settings.control.nightlyChannel'
+            />
+          )}
         </BoxedList>
       )}
 

@@ -1,8 +1,25 @@
 import semver from 'semver';
 import packageJson from '../../package.json';
 
+// A fork builds one version many times. Its workflow numbers each build, and
+// the number rides after "+": 0.12.26+57.
 export const getAppVersion = () => {
-  return packageJson.version;
+  const build = process.env['NEXT_PUBLIC_BUILD_NUMBER'];
+  return build ? `${packageJson.version}+${build}` : packageJson.version;
+};
+
+// Such a build also names the file its updates come from, and then takes
+// updates and their notes from nowhere else.
+export const hasOwnUpdateFile = () => Boolean(process.env['NEXT_PUBLIC_UPDATER_FILE']);
+
+// A higher version is newer; of two builds of one version, the higher build
+// number is.
+export const isBuildNewer = (candidate: string, current: string): boolean => {
+  const c = semver.parse(candidate);
+  const cur = semver.parse(current);
+  if (!c || !cur) return false;
+  const order = semver.compare(c, cur);
+  return order > 0 || (order === 0 && Number(c.build[0] ?? 0) > Number(cur.build[0] ?? 0));
 };
 
 export interface ParsedUpdateVersion {

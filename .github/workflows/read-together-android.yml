@@ -69,6 +69,10 @@ jobs:
           # features held back for a paid plan.
           echo "NEXT_PUBLIC_DISABLE_SIGN_IN=true" >> .env.local
           echo "NEXT_PUBLIC_SELF_HOSTED=true" >> .env.local
+          # Updates come from this fork's rolling release, not from Readest's:
+          # the app compares its build number with the one in latest.json.
+          echo "NEXT_PUBLIC_BUILD_NUMBER=$GITHUB_RUN_NUMBER" >> .env.local
+          echo "NEXT_PUBLIC_UPDATER_FILE=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/read-together-latest/latest.json" >> .env.local
           cp .env.local apps/readest-app/.env.local
 
       - name: build Android apk
@@ -128,8 +132,32 @@ jobs:
               --title "Read Together (latest build)" \
               --notes "Latest Android build of the Read Together fork. Install the arm64 APK below."
           fi
-          # Keep only the newest build on the release.
-          for old in $(gh release view "$tag" --json assets -q '.assets[].name' | grep '\.apk$' || true); do
+
+          # The app's update file. Its notes are the commits since the build it
+          # replaces, whose commit is in the update file that build published.
+          prev=$(gh release download "$tag" --pattern latest.json --output - 2>/dev/null | jq -r '.commit // empty' || true)
+          subjects=""
+          if [ -n "$prev" ]; then
+            subjects=$(gh api "repos/$GITHUB_REPOSITORY/compare/$prev...$GITHUB_SHA" \
+              --jq '[.commits[].commit.message | split("\n")[0]] | reverse | .[]' || true)
+          fi
+          [ -n "$subjects" ] || subjects=$(git log -1 --format=%s)
+          notes=$(printf '%s\n' "$subjects" | awk '{ printf "%s%d. %s", (NR > 1 ? " " : ""), NR, $0 }')
+          version=$(node -p "require('./apps/readest-app/package.json').version")
+          jq -n \
+            --arg version "$version+$GITHUB_RUN_NUMBER" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg notes "$notes" \
+            --arg commit "$GITHUB_SHA" \
+            --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/$APK_NAME" \
+            '{version: $version, pub_date: $date, notes: $notes, commit: $commit, platforms: {"android-arm64": {url: $url}}}' \
+            > latest.json
+          cat latest.json
+
+          # The APK goes up before the update file that points at it, and the
+          # older APKs go last, so a phone that checks mid-publish finds a file.
+          gh release upload "$tag" "$APK_PATH" --clobber
+          gh release upload "$tag" latest.json --clobber
+          for old in $(gh release view "$tag" --json assets -q '.assets[].name' | grep '\.apk$' | grep -vx "$APK_NAME" || true); do
             gh release delete-asset "$tag" "$old" --yes
           done
-          gh release upload "$tag" "$APK_PATH" --clobber

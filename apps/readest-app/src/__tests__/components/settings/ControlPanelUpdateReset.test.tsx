@@ -137,6 +137,17 @@ describe('Behavior update settings reset', () => {
     expect(savedSettings()).toMatchObject({ autoCheckUpdates: true, updateChannel: 'stable' });
   });
 
+  it('offers no nightly builds in a build with its own update file', () => {
+    vi.stubEnv('NEXT_PUBLIC_UPDATER_FILE', 'https://example.com/fork/latest.json');
+    try {
+      render(<ControlPanel bookKey='' onRegisterReset={vi.fn()} />);
+      expect(autoCheckSwitch()).toBeTruthy();
+      expect(screen.queryByRole('checkbox', { name: /^Nightly Builds/ })).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('leaves update preferences alone when the app has no updater', async () => {
     appService.hasUpdater = false;
     const registerReset = vi.fn<(reset: () => void) => void>();

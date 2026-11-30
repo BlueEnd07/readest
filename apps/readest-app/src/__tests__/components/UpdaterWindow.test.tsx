@@ -61,7 +61,7 @@ vi.mock('@/services/environment', () => ({
   isTauriAppPlatform: () => false,
 }));
 
-const mockAppVersion = '0.11.0';
+let mockAppVersion = '0.11.0';
 vi.mock('@/utils/version', async () => {
   const actual = await vi.importActual<typeof import('@/utils/version')>('@/utils/version');
   return { ...actual, getAppVersion: () => mockAppVersion };
@@ -112,6 +112,7 @@ const RELEASE_NOTES = {
 };
 
 beforeEach(() => {
+  mockAppVersion = '0.11.0';
   mockLocale = 'en';
   mockOS = 'macos';
   mockArch = 'aarch64';
@@ -127,6 +128,65 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllEnvs();
+});
+
+describe('UpdaterContent — a build with its own update file', () => {
+  const OWN_MANIFEST = {
+    version: '0.11.0+57',
+    pub_date: '2026-11-30T10:00:00Z',
+    notes: '1. Read Aloud keeps ten chapters ready 2. Narration downloads in the background',
+    platforms: { 'android-arm64': { url: 'https://example.com/fork/ReadTogether_abc1234.apk' } },
+  };
+  // The update file first, then (if asked) the official release notes.
+  const serveOwnManifest = () =>
+    vi.mocked(window.fetch).mockImplementation(async (url) => {
+      const body = String(url).includes('latest.json') ? OWN_MANIFEST : RELEASE_NOTES;
+      return { ok: true, json: async () => body } as Response;
+    });
+
+  beforeEach(() => {
+    vi.stubEnv('NEXT_PUBLIC_UPDATER_FILE', 'https://example.com/fork/latest.json');
+    mockOS = 'android';
+    mockAppVersion = '0.11.0+56';
+    serveOwnManifest();
+  });
+
+  it('offers a later build of the installed version and shows its own notes', async () => {
+    render(<UpdaterContent latestVersion='0.11.0+57' />);
+
+    expect(await screen.findByText('Read Aloud keeps ten chapters ready')).toBeTruthy();
+    expect(screen.getByText('Narration downloads in the background')).toBeTruthy();
+    expect(
+      screen.getByText('Readest 0.11.0+57 is available (installed version 0.11.0+56).'),
+    ).toBeTruthy();
+    // Not the official app's release notes.
+    expect(screen.queryByText('First feature')).toBeNull();
+  });
+
+  it('downloads the build over the last one, so updates do not pile up', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(tauriDownload).mockRejectedValueOnce(new Error('stop'));
+
+    render(<UpdaterContent latestVersion='0.11.0+57' />);
+    fireEvent.click(await screen.findByRole('button', { name: 'DOWNLOAD & INSTALL' }));
+
+    await waitFor(() => expect(tauriDownload).toHaveBeenCalledOnce());
+    expect(vi.mocked(tauriDownload).mock.calls[0]!.slice(0, 2)).toEqual([
+      'https://example.com/fork/ReadTogether_abc1234.apk',
+      '/cache/Readest_0.11.0_arm64.apk',
+    ]);
+  });
+
+  it('has nothing to install when the installed build is the published one', async () => {
+    mockAppVersion = '0.11.0+57';
+
+    render(<UpdaterContent latestVersion='0.11.0+57' />);
+
+    await waitFor(() => expect(window.fetch).toHaveBeenCalled());
+    const button = screen.getByRole('button', { name: 'DOWNLOAD & INSTALL' });
+    expect(button.className).toContain('btn-disabled');
+  });
 });
 
 describe('UpdaterContent — auto-translated changelog', () => {

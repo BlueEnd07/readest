@@ -14,7 +14,7 @@ import { isTauriAppPlatform } from '@/services/environment';
 import { useTranslator } from '@/hooks/useTranslator';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSearchParams } from 'next/navigation';
-import { getAppVersion } from '@/utils/version';
+import { getAppVersion, hasOwnUpdateFile, isBuildNewer } from '@/utils/version';
 import { tauriDownload } from '@/utils/transfer';
 import { installPackage, verifyUpdateSignature, installNightlyUpdate } from '@/utils/bridge';
 import { join } from '@tauri-apps/api/path';
@@ -139,12 +139,14 @@ export const UpdaterContent = ({
       const fetch = isTauriAppPlatform() ? tauriFetch : window.fetch;
       const response = await fetch(READEST_UPDATER_FILE);
       const data = await response.json();
-      if (semver.gt(data.version, currentVersion)) {
+      if (isBuildNewer(data.version, currentVersion)) {
         const platformKey = getAndroidPlatformKey(osArch());
         const arch = platformKey.replace('android-', '');
         const downloadUrl = data.platforms[platformKey]?.url as string;
+        // Named without the build number, so a later build of one version
+        // replaces the last download instead of piling up beside it.
         const apkFilePath = await appService.resolveFilePath(
-          `Readest_${data.version}_${arch}.apk`,
+          `Readest_${semver.clean(data.version)}_${arch}.apk`,
           'Cache',
         );
         setUpdate({
@@ -445,7 +447,11 @@ export const UpdaterContent = ({
     };
     const updateChangelogs = async (update: GenericUpdate) => {
       setNewVersion(update.version);
-      let changelogs = await fetchChangelogs(oldVersion || currentVersion);
+      // An update from the build's own update file brings its own notes.
+      let changelogs =
+        hasOwnUpdateFile() && update.body
+          ? []
+          : await fetchChangelogs(oldVersion || currentVersion);
       if (changelogs.length === 0 && update.date && update.body) {
         changelogs = [
           {

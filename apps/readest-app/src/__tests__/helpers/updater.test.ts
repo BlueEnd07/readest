@@ -88,6 +88,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 // ── Helper to create a dummy TranslationFunc ─────────────────────
@@ -289,6 +290,72 @@ describe('updater', () => {
 
       expect(result).toBe(false);
       expect(mockSetUpdaterWindowVisible).not.toHaveBeenCalled();
+    });
+
+    test('Android offers a later build of the installed version', async () => {
+      mockOsType.mockReturnValue('android');
+      mockOsArch.mockReturnValue('aarch64');
+      mockAppVersion = '1.0.0+56';
+      mockTauriFetch.mockResolvedValue({
+        json: async () => ({ version: '1.0.0+57', platforms: { 'android-arm64': {} } }),
+      });
+
+      const result = await checkForAppUpdates(dummyTranslate, false);
+
+      expect(result).toBe(true);
+      expect(mockSetUpdaterWindowVisible).toHaveBeenCalledWith(true, '1.0.0+57', '1.0.0+56');
+    });
+
+    test('Android offers nothing when the installed build is the published one', async () => {
+      mockOsType.mockReturnValue('android');
+      mockOsArch.mockReturnValue('aarch64');
+      mockAppVersion = '1.0.0+57';
+      mockTauriFetch.mockResolvedValue({
+        json: async () => ({ version: '1.0.0+57', platforms: { 'android-arm64': {} } }),
+      });
+
+      const result = await checkForAppUpdates(dummyTranslate, false);
+
+      expect(result).toBe(false);
+      expect(mockSetUpdaterWindowVisible).not.toHaveBeenCalled();
+    });
+
+    test('a build with its own update file checks again after an hour', async () => {
+      vi.stubEnv('NEXT_PUBLIC_UPDATER_FILE', 'https://example.com/fork/latest.json');
+      mockOsType.mockReturnValue('macos');
+      mockCheck.mockResolvedValue(null);
+
+      localStorage.setItem('lastAppUpdateCheck', (Date.now() - 59 * 60 * 1000).toString());
+      await checkForAppUpdates(dummyTranslate, true);
+      expect(mockCheck).not.toHaveBeenCalled();
+
+      localStorage.setItem('lastAppUpdateCheck', (Date.now() - 61 * 60 * 1000).toString());
+      await checkForAppUpdates(dummyTranslate, true);
+      expect(mockCheck).toHaveBeenCalledOnce();
+    });
+
+    test('a build with its own update file takes nothing from the nightly channel', async () => {
+      vi.stubEnv('NEXT_PUBLIC_UPDATER_FILE', 'https://example.com/fork/latest.json');
+      mockOsType.mockReturnValue('android');
+      mockOsArch.mockReturnValue('aarch64');
+      mockAppVersion = '1.0.0+57';
+      mockTauriFetch.mockImplementation(async (url: string) => ({
+        ok: true,
+        json: async () =>
+          url.includes('nightly')
+            ? {
+                version: '1.0.0-2026061406',
+                platforms: { 'android-arm64': { url: 'u', signature: 's' } },
+              }
+            : { version: '1.0.0+57', platforms: { 'android-arm64': { url: 'u' } } },
+      }));
+
+      const result = await checkForAppUpdates(dummyTranslate, false, 'nightly');
+
+      expect(result).toBe(false);
+      expect(mockSetUpdaterWindowVisible).not.toHaveBeenCalled();
+      expect(mockTauriFetch).toHaveBeenCalledOnce();
+      expect(mockTauriFetch.mock.calls[0]![0]).toBe('https://example.com/latest.json');
     });
 
     test('Android fetch failure throws error', async () => {

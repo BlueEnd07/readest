@@ -7,7 +7,7 @@ import { ScrollBarStyle } from '@tauri-apps/api/window';
 import { TranslationFunc } from '@/hooks/useTranslation';
 import { setUpdaterWindowVisible } from '@/components/UpdaterWindow';
 import { isTauriAppPlatform } from '@/services/environment';
-import { getAppVersion, isUpdateNewer } from '@/utils/version';
+import { getAppVersion, hasOwnUpdateFile, isBuildNewer, isUpdateNewer } from '@/utils/version';
 import {
   CHECK_UPDATE_INTERVAL_SEC,
   READEST_CHANGELOG_FILE,
@@ -16,6 +16,8 @@ import {
 } from '@/services/constants';
 
 const LAST_CHECK_KEY = 'lastAppUpdateCheck';
+// A build with its own update file is rebuilt often, so it looks every hour.
+const OWN_FILE_CHECK_INTERVAL_SEC = 60 * 60;
 
 const showUpdateWindow = (latestVersion: string, scrollBarStyle: ScrollBarStyle) => {
   const win = new WebviewWindow('updater', {
@@ -151,15 +153,15 @@ export const checkForAppUpdates = async (
 ): Promise<boolean> => {
   const lastCheck = localStorage.getItem(LAST_CHECK_KEY);
   const now = Date.now();
-  if (isAutoCheck && lastCheck && now - parseInt(lastCheck, 10) < CHECK_UPDATE_INTERVAL_SEC * 1000)
-    return false;
+  const interval = hasOwnUpdateFile() ? OWN_FILE_CHECK_INTERVAL_SEC : CHECK_UPDATE_INTERVAL_SEC;
+  if (isAutoCheck && lastCheck && now - parseInt(lastCheck, 10) < interval * 1000) return false;
   localStorage.setItem(LAST_CHECK_KEY, now.toString());
 
   console.log('Checking for updates', { updateChannel });
   const OS_TYPE = osType();
 
   try {
-    if (updateChannel === 'nightly') {
+    if (updateChannel === 'nightly' && !hasOwnUpdateFile()) {
       const platformKey = getNightlyPlatformKey(
         OS_TYPE,
         osArch(),
@@ -189,7 +191,7 @@ export const checkForAppUpdates = async (
       try {
         const response = await fetch(READEST_UPDATER_FILE, { connectTimeout: 5000 });
         const data = await response.json();
-        const isNewer = semver.gt(data.version, getAppVersion());
+        const isNewer = isBuildNewer(data.version, getAppVersion());
         if (isNewer && getAndroidPlatformKey(osArch()) in data.platforms) {
           setUpdaterWindowVisible(true, data.version!, getAppVersion());
         }
